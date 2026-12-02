@@ -54,7 +54,7 @@ To learn more about skills see [What are skills?](https://support.claude.com/en/
 
 ## Installation
 
-First, sign up for a free trial of the [Cirra AI MCP Server](https://cirra.ai/free-trial/) if you have not already.
+First, sign up for a free trial of the [Cirra AI MCP Server](https://cirra.ai/sign-up/) if you have not already.
 
 Ask your AI to "Install the skills from the `cirra-ai/skills` GitHub repo". Exact implementation steps vary by platform; follow the guidance of your AI.
 

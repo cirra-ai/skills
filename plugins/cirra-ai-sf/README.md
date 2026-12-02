@@ -66,7 +66,7 @@ For Claude Cowork, Claude Chat and other platforms, and for the full plugin cata
 ## Requirements
 
 - Claude Chat, Claude Cowork, or Claude Code
-- A Cirra AI account — start with a [free trial](https://cirra.ai/free-trial/)
+- A Cirra AI account — start with a [free trial](https://cirra.ai/sign-up/)
 - A Salesforce org
 
 ## Support

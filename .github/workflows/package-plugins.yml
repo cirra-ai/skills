@@ -57,13 +57,6 @@ jobs:
         if: github.event_name == 'release'
         run: scripts/sync-plugin-skills.sh --check
 
-      # Creates `release` on the first run. Later runs fast-forward it; a release
-      # cut from a commit that does not descend from the current `release` fails
-      # here instead of rewinding the branch.
-      - name: Move the release branch to this release
-        if: github.event_name == 'release'
-        run: git push origin "${GITHUB_SHA}:refs/heads/release"
-
       - name: Attach artifacts to published release
         if: github.event_name == 'release'
         env:
@@ -125,3 +118,17 @@ jobs:
             -f target_url="$DEPLOY_URL" \
             -f description="Deployed to Cloudflare Pages" \
             -f context="cloudflare-pages/deployment"
+
+      # Last step, so a refused push cannot skip the release artifacts or the deploy.
+      # The first run creates `release`; later runs fast-forward it. git push can only
+      # confirm a fast-forward when the current `release` tip is in local history, and
+      # actions/checkout fetches a single commit, so fetch the full history first. A
+      # release cut from a commit that does not descend from `release` is refused
+      # instead of rewinding the branch.
+      - name: Move the release branch to this release
+        if: github.event_name == 'release'
+        run: |
+          if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+            git fetch --no-tags --unshallow origin
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/release"
