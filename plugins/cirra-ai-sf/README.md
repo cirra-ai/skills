@@ -59,7 +59,7 @@ In a Claude Code session, on version 2.1.275 or later, run:
 /plugin install cirra-ai-sf --marketplace cirra-ai/skills
 ```
 
-From a shell, on Claude Code 2.1.292 or later, run `claude plugin install cirra-ai-sf --marketplace cirra-ai/skills`. Either command adds the `cirra-ai` marketplace first if you have not added it yet.
+From a shell on Claude Code 2.1.292 or later, run `claude plugin install cirra-ai-sf --marketplace cirra-ai/skills`. Either command adds the `cirra-ai` marketplace first if you have not added it yet.
 
 For Claude Cowork, Claude Chat and other platforms, and for the full plugin catalog, see the [root README](../README.md).
 
