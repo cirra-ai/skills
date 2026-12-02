@@ -212,7 +212,9 @@ want the access, continue with Grant Capability.
    `user_describe(user="<username>")` gives their profile and assignments, or
    `soql_query(sObject="User", fields=["Id", "Username", "Profile.Name", "IsActive"], whereClause="Username = '<username>'")`.
 3. **Name the permission the question is about**, and check that one on every source below:
-   - to see a field: the field's `PermissionsRead` and the object's `PermissionsRead`;
+   - to see a field: the object's `PermissionsRead`, and either the field's `PermissionsRead` or
+     the object's `PermissionsViewAllFields` (that flag grants read on every field of the object,
+     and it does not grant edit);
    - to edit a field: `PermissionsEdit` on both;
    - to create or delete a record: the object's `PermissionsCreate` or `PermissionsDelete`;
    - to do something else (use the API, export reports…): the system permission field on
@@ -223,12 +225,14 @@ want the access, continue with Grant Capability.
    `tooling_api_query(sObject="EntityParticle", fields=["QualifiedApiName", "IsPermissionable"], whereClause="EntityDefinition.QualifiedApiName = '<Object>' AND QualifiedApiName = '<Field>'")`.
    `IsPermissionable` false (a required field, for example) means there are no `FieldPermissions`
    rows, so no permission set grants or withholds it; look at object access and the page layout
-   instead. For any other permission, no row means no access.
+   instead. For any other permission, no row means no access, except field read when that same
+   source has `PermissionsViewAllFields` on the object.
 
 4. **What their profile grants.** A profile's grants live on its own hidden permission set
    (`IsOwnedByProfile = true`). For a field:
    `soql_query(sObject="FieldPermissions", fields=["Parent.Profile.Name", "PermissionsRead", "PermissionsEdit"], whereClause="Field = '<Object.Field>' AND Parent.IsOwnedByProfile = true AND Parent.Profile.Name = '<profile>'")`,
-   and the same on `ObjectPermissions` with `SobjectType = '<Object>'` for the object. For a
+   and the same on `ObjectPermissions` with `SobjectType = '<Object>'` for the object. Include
+   `PermissionsViewAllFields` on that object query. For a
    system permission:
    `soql_query(sObject="PermissionSet", fields=["Profile.Name", "<Permission field>"], whereClause="IsOwnedByProfile = true AND Profile.Name = '<profile>'")`.
 5. **What is assigned to them**, and whether any of it grants the permission:
