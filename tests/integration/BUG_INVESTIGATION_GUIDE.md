@@ -70,7 +70,7 @@ org information.
 
 ```
 1. Is the MCP server URL configured?
-   Check: .mcp.json should contain "url": "https://mcp.cirra.ai/mcp"
+   Check: .mcp.json should contain "type": "http" and "url": "https://mcp.cirra.ai/mcp"
    ├─ Missing or malformed → Fix .mcp.json and retry
    └─ Present → continue
 
