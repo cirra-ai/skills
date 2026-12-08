@@ -129,3 +129,21 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Follow-up skills**: `sf-permissions`, `sf-metadata`
 
 **Notes**: Routes to Grant Capability. The user cannot see `Account.Site` and the Standard User profile has no `FieldPermissions` row for it. The plan MUST recommend an existing permission set (`IsOwnedByProfile = false`) that already grants `Account.Site`, or a new minimal permission set created with `metadata_create` / `permission_set_update`. Reuse only after `soql_query` shows the candidate does not grant materially more than `Account.Site` and the user's license can accept it (`PermissionSet.LicenseId`). Both branches assign with `permission_set_assignments` after approval. MUST NOT recommend editing the Standard User profile, and MUST NOT call `profile_update`, unless the user explicitly says they prefer a profile change. Also mention checking the Account page layout as a separate step. A profile that lacks the field explains the symptom; it is not the fix.
+
+---
+
+## why someone cannot see a field
+
+- **Input**: `Why can't Jane see Account.Site?`
+- **Dispatch**: Explain Access
+- **Init required**: yes
+- **Init timing**: before-workflow
+- **Path**: full
+- **First tool**: `cirra_ai_init`
+- **Tool params**: `(no parameters)`
+- **Should call**: `cirra_ai_init`, `soql_query`, `tooling_api_query`, `profile_describe`, `metadata_read`
+- **Should NOT call**: `permission_set_assignments`, `profile_update`, `metadata_update`, `user_create`
+- **Should ask user**: no (nothing is changed; say what each source grants and name a cause only when the checks show one)
+- **Follow-up skills**: `sf-permissions`
+
+**Notes**: Routes to Explain Access because no change was asked for. Find the person by `Username`, not `Email`, and take `Profile.Name` from that `soql_query`. `user_describe` does not return the profile name or permission set assignments; it does return `IsFrozen`. When `IsActive` is false or `IsFrozen` is true, that is the cause: stop, and do not name a permission or a layout. For the field, `tooling_api_query` on `EntityParticle` reads `IsPermissionable` before any `FieldPermissions` query. Field read also comes from the object's `PermissionsViewAllFields`, which grants read on every field and does not grant edit. Check that same permission on the profile's permission set (an `ObjectPermissions` query for create or delete) and on assigned permission sets. For an assigned permission set, reuse the matching step 4 query but drop `IsOwnedByProfile = true` and `Profile.Name`, or the query returns no rows. Count an assignment only when `IsActive` is true, and treat an assignment with `PermissionSetGroupId` as a group rather than a direct permission set. Permission sets that would grant field read include those with `PermissionsViewAllFields`, not only `FieldPermissions` rows. For a permission set group, read the permission set with `Type = 'Group'` and treat it as current only when `PermissionSetGroup.Status` is `Updated`. The page layout comes from `profile_describe` `layoutAssignments` for the object. Match `recordType` as `Object.RecordTypeName`, and the entry with no `recordType` is the default. Then `metadata_read` of that layout. Do not assign or edit anything. When they later ask for the access, continue with Grant Capability.
