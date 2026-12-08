@@ -16,7 +16,7 @@ description: >
   Campaign names, Profile names, URLs, and other fragile values.
   Usage: /sf-audit [full|apex|flow|lwc|metadata|permissions|reports|integrations|coverage|licensing|team|change-history|data-quality] ...
 metadata:
-  version: 3.3.0
+  version: 3.3.1
 ---
 
 # Salesforce Org Audit
