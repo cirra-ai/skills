@@ -48,6 +48,13 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install packaging dependencies
+        run: python -m pip install -r requirements-dev.txt
+
       - name: Package plugins and skills
         run: ./scripts/package-all.sh
 
@@ -61,13 +68,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          for artifact in install/plugins/*.zip install/skills/*.zip install/skills/*.skill; do
+          for artifact in install/plugins/*.zip install/skills/*.zip install/skills/*.skill install/openai/*.zip install/agent-plugins/*.zip; do
+            [[ -f "$artifact" ]] || continue
             gh release upload "${RELEASE_TAG}" "$artifact" --clobber
           done
 
       - name: Generate downloads page
         run: |
           cp install/plugins/*.zip install/skills/*.zip install/skills/*.skill docs/
+          cp install/openai/*.zip install/agent-plugins/*.zip docs/
           bash scripts/generate-pages.sh --dl-base=.
 
       - name: Deploy to Cloudflare Pages

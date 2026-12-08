@@ -1,0 +1,80 @@
+# OpenAI / ChatGPT / Codex packaging profile.
+# Applied by scripts/package-openai.sh when building dist/openai/.
+
+budgets:
+  max_skill_md_lines: 550
+  max_files_per_skill: 80
+  # After excluding fixtures and the flow metadata schema, heavy skills land
+  # under 900KB. sf-flow is the largest because its instructions name the
+  # JSON deployment reference, element snippets, and a few XML templates, and
+  # those files ship with the skill. Reject the old ~2MB shape.
+  max_bytes_per_skill: 900000
+  max_plugin_bytes: 8000000
+
+# Always excluded from installable OpenAI skill packages.
+exclude_always:
+  - README.md
+  - tests
+  - fixtures
+  - __pycache__
+  - .pytest_cache
+  - .ruff_cache
+  - "*.pyc"
+  - .DS_Store
+  - icon-large.png
+  - icon-small.png
+
+# Extra excludes for skills that previously failed ChatGPT ingest.
+exclude_by_skill:
+  sf-flow:
+    - references/flow-metadata-schema.json
+    - assets/autolaunched-flow-template.xml
+    - assets/bypass-check-decision.xml
+    - assets/platform-event-flow-template.xml
+    - assets/record-triggered-before-delete.xml
+    - assets/record-triggered-before-save.xml
+    - assets/scheduled-flow-template.xml
+    - assets/screen-flow-template.xml
+    - assets/wait-template.xml
+    - assets/architecture-review-template.md
+    - assets/error-logging-example.md
+    - assets/flow-documentation-template.md
+    - assets/multi-step-dml-rollback-example.md
+    - assets/orchestration-conditional.md
+    - assets/orchestration-parent-child.md
+    - assets/orchestration-sequential.md
+    - assets/record-trigger-example.md
+    - assets/screen-flow-example.md
+  sf-lwc:
+    - assets/apex-controller
+    - assets/basic-component
+    - assets/datatable-component
+    - assets/flow-screen-component
+    - assets/form-component
+    - assets/graphql-component
+    - assets/jest-test
+    - assets/message-channel
+    - assets/modal-component
+    - assets/record-picker
+    - assets/state-store
+    - assets/typescript-component
+    - assets/workspace-api
+  sf-data:
+    - assets/bulk
+    - assets/bulk-testing-example.md
+    - assets/cleanup
+    - assets/cleanup-rollback-example.md
+    - assets/crud-workflow-example.md
+    - assets/csv
+    - assets/json
+    - assets/mcp-validation
+    - assets/relationship-query-examples.md
+    - assets/soql
+    - assets/test-data-factory-usage.md
+  sf-diagram:
+    - assets/agentforce
+    - assets/architecture
+    - assets/datamodel
+    - assets/integration
+    - assets/oauth
+    - assets/role-hierarchy
