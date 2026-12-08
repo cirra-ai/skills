@@ -3,19 +3,20 @@ name: sf-audit
 plugin: cirra-ai-sf
 argument-hint: '[full|apex|flow|lwc|metadata|permissions|reports|integrations|coverage|licensing|team|change-history|data-quality] ...'
 description: >
-  Run a comprehensive Salesforce org audit producing 18 documents from a single scan.
-  Inventories and scores Apex classes, triggers, Flows, Process Builders, Workflow Rules,
-  LWC components, custom objects/fields, validation rules, formula fields, approval
-  processes, escalation/assignment/auto-response rules, Profiles, and Permission Sets.
-  Detects unused custom fields and objects (no data and/or no references in code, flows,
-  layouts, or reports). Also covers Reports & Dashboards, integrations, test coverage,
-  licensing, team evaluation, change history, data quality, and architectural analysis.
-  Scans all formula and criteria logic for hardcoded Record IDs, Campaign names, Profile
-  names, URLs, and other fragile values. Generates Word, Excel, HTML reports plus 12
-  standalone analysis documents including a customer report and strategic engagement plan.
+  Run a Salesforce org audit across Apex, Flows, LWC, the data model, permissions,
+  and the other domains in the argument hint. A full scan can produce 15 documents.
+  A scoped scan reports only the domains that were audited. Inventories and scores
+  Apex classes, triggers, Flows, Process Builders, Workflow Rules, LWC components,
+  custom objects and fields, validation rules, formula fields, approval processes,
+  escalation, assignment, and auto-response rules, Profiles, and Permission Sets.
+  Detects unused custom fields and objects (no data and/or no references in code,
+  flows, layouts, or reports). Also covers Reports and Dashboards, integrations,
+  test coverage, licensing, team evaluation, change history, data quality, and
+  architectural analysis. Scans formula and criteria logic for hardcoded Record IDs,
+  Campaign names, Profile names, URLs, and other fragile values.
   Usage: /sf-audit [full|apex|flow|lwc|metadata|permissions|reports|integrations|coverage|licensing|team|change-history|data-quality] ...
 metadata:
-  version: 3.1.0
+  version: 3.3.0
 ---
 
 # Salesforce Org Audit
@@ -36,32 +37,54 @@ with qualitative findings and severity classifications.
 
 ## Dispatch
 
-Parse `$ARGUMENTS` to determine the audit scope:
+Parse every scope token in `$ARGUMENTS` and in the user's sentence. Scope is the
+union of those tokens, not the first token only. Ignore words that are not
+scopes (`review`, `audit`, `and`, `the`). `metadata and permissions` runs the
+metadata domains and C6. `apex flow` runs C1–C4. `full` means every domain and
+overrides any other token.
 
-| First argument or intent                | Workflow                            |
-| --------------------------------------- | ----------------------------------- |
-| `full`, no scope specified after asking | Full Org Audit (all domains)        |
-| `apex`                                  | Apex-only audit (C1-C2)             |
-| `flow`                                  | Flow/automation-only audit (C3-C4)  |
-| `lwc`                                   | LWC-only audit (C5)                 |
-| `metadata`, `data-model`                | Metadata/data-model-only audit (C7) |
-| `permissions`                           | Permissions-only audit (C6)         |
-| `reports`                               | Reports & Dashboards only (C10)     |
-| `integrations`                          | Integration analysis only (C11)     |
-| `coverage`                              | Test coverage only (C12)            |
-| `licensing`                             | Licensing analysis only (C13)       |
-| `team`                                  | Team evaluation only (C14)          |
-| `change-history`                        | Change history audit only (C15)     |
-| `data-quality`                          | Data quality report only (C7 + DQ)  |
-| _(no argument or unclear)_              | Ask the user (see below)            |
+| Scope (not only the First argument) | Workflow                                     |
+| ----------------------------------- | -------------------------------------------- |
+| `full`                              | Full Org Audit (all domains)                 |
+| `apex`                              | Apex-only audit (C1-C2)                      |
+| `flow`                              | Flow/automation-only audit (C3-C4)           |
+| `lwc`                               | LWC-only audit (C5)                          |
+| `metadata`, `data-model`            | Metadata/data-model-only audit (C7)          |
+| `permissions`                       | Permissions-only audit (C6)                  |
+| `reports`                           | Reports & Dashboards only (C10)              |
+| `integrations`                      | Integration analysis only (C11)              |
+| `coverage`                          | Test coverage only (C12)                     |
+| `licensing`                         | Licensing analysis only (C13)                |
+| `team`                              | Team evaluation only (C14)                   |
+| `change-history`                    | Change history audit only (C15)              |
+| `data-quality`                      | Data quality report only (C7 + DQ)           |
+| two or more scope tokens            | Combined scopes (union of the named domains) |
+| _(no argument or unclear)_          | Ask the user (see below)                     |
 
-When the audit scope is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+`metadata` / `data-model` includes C7, C7b, C8, and C8b. Record the selected
+domains in `audit_state.md` and do not run the others.
 
-```
-AskUserQuestion(question="What would you like to audit?\n\n1. **Full** — comprehensive audit of the entire org\n2. **Apex** — Apex classes and triggers only\n3. **Flow** — Flows, Process Builders, and Workflow Rules only\n4. **LWC** — Lightning Web Components only\n5. **Metadata** — custom objects, fields, and data model only\n6. **Permissions** — Profiles, Permission Sets, and Permission Set Groups only")
-```
+When the scope is missing or unclear, ask the user in the conversation before
+doing anything else. Do not guess, and do not default to a full audit. Wait
+for the answer. The user may name more than one scope.
 
-Do NOT guess the scope or default to a full audit. Wait for the user's answer.
+Ask in plain text. Some hosts cap a question tool at 4 options (claude.ai
+allows at most 4 per question). Do not call a question tool with more options
+than that host allows; the catalog below does not fit in one such question.
+
+1. **Full** — every domain
+2. **Apex** — classes and triggers (C1–C2)
+3. **Flow** — Flows, Process Builders, and Workflow Rules (C3–C4)
+4. **LWC** — Lightning Web Components (C5)
+5. **Metadata** — data model, validation rules, formula fields, unused fields (C7, C7b, C8, C8b)
+6. **Permissions** — Profiles, Permission Sets, and Permission Set Groups (C6)
+7. **Reports** — Reports and Dashboards (C10)
+8. **Integrations** — connected apps, named credentials, external services (C11)
+9. **Coverage** — test coverage (C12)
+10. **Licensing** — licence utilisation (C13)
+11. **Team** — users and roles (C14)
+12. **Change history** — setup audit trail and deployments (C15)
+13. **Data quality** — data model plus completeness spot checks (C7 + DQ)
 
 ---
 
@@ -99,12 +122,12 @@ see `references/execution-modes.md` for detection logic and full details.
 
 ### Audit-specific mode behaviour
 
-| Mode                      | Body retrieval                      | Queries                |
-| ------------------------- | ----------------------------------- | ---------------------- |
-| `sfdx-repo`               | Read from disk (no API calls)       | MCP for live-only data |
-| `cli`                     | `sf project retrieve start -m`      | `sf data query --json` |
-| `mcp-plus-code-execution` | MCP tools; download `artifactUrl`   | MCP tools              |
-| `mcp-core`                | MCP tools; `fetch_more` with cursor | MCP tools              |
+| Mode                      | Body retrieval                                   | Queries                |
+| ------------------------- | ------------------------------------------------ | ---------------------- |
+| `sfdx-repo`               | Read from disk (no API calls)                    | MCP for live-only data |
+| `cli`                     | `sf project retrieve start -m`                   | `sf data query --json` |
+| `mcp-plus-code-execution` | MCP tools; download `artifactAccess.downloadUrl` | MCP tools              |
+| `mcp-core`                | MCP tools; `fetch_more` with cursor              | MCP tools              |
 
 **`sfdx-repo` specifics:**
 
@@ -123,7 +146,7 @@ see `references/execution-modes.md` for detection logic and full details.
 
 - Bulk query first (e.g. `tooling_api_query: SELECT Id, Name, Body FROM
 ApexClass WHERE NamespacePrefix = null ORDER BY Id`).
-- When the response includes `instructions.artifactUrl`, download it and
+- When the response includes `artifactAccess.downloadUrl`, download it and
   write the JSON to `./audit_output/intermediate/` for local processing.
 - Run `pre_score.py` on the downloaded files (Strategy A).
 
@@ -186,7 +209,7 @@ Track these categories in `audit_state.md` and in the final reports.
 See `references/mcp-pagination.md` for the full artifact and pagination
 reference. Key points for audits:
 
-- **`mcp-plus-code-execution`**: download `instructions.artifactUrl` and
+- **`mcp-plus-code-execution`**: download `artifactAccess.downloadUrl` and
   write JSON to `./audit_output/intermediate/` for local processing with
   `pre_score.py`.
 - **`mcp-core`**: page through with
@@ -199,7 +222,21 @@ reference. Key points for audits:
 
 1. **Flow single-row constraint** — Tooling query on `Flow` with `Metadata`
    returns only one row. Fetch Flow IDs first, then one row per ID.
-2. **Permission queries** — PermissionSet/PSG datasets hit limits quickly.
+2. **ValidationRule formula** — `ErrorConditionFormula` is not a queryable
+   column (`INVALID_FIELD`). The formula is `Metadata.errorConditionFormula`,
+   and `Metadata` returns one row. List rules, then query `Metadata` per Id.
+   Same pattern as Flow. Details in C7.
+3. **Formula fields** — `CustomField` has no `Formula` column, and
+   `WHERE Formula != null` fails. List calculated fields with
+   `FieldDefinition.IsCalculated`, then read `Metadata.formula` one row at a
+   time. Do not pass `format=xml` on `CustomField`: that retrieve attaches
+   the whole parent object file to every field. Details in C7.
+4. **`metadata_read` names are exact** — a wildcard such as `Account-*` is
+   rejected. Call `metadata_list` first, then read the exact `fullName`s.
+5. **`Report` is not a Tooling object** — inventory and field-reference
+   checks use `soql_query` plus `metadata_read` of exact report names.
+   `DeveloperName LIKE '%Object%'` does not detect a field reference.
+6. **Permission queries** — PermissionSet/PSG datasets hit limits quickly.
    Use cursor windows and persist per-batch.
 
 ---
@@ -232,7 +269,6 @@ tooling_api_query: SELECT COUNT(Id) total FROM LightningComponentBundle WHERE Na
 tooling_api_query: SELECT COUNT(Id) total FROM CustomObject WHERE NamespacePrefix = null
 tooling_api_query: SELECT COUNT(Id) total FROM ValidationRule WHERE NamespacePrefix = null
 tooling_api_query: SELECT COUNT(Id) total FROM WorkflowRule WHERE NamespacePrefix = null
-tooling_api_query: SELECT COUNT(Id) total FROM CustomField WHERE NamespacePrefix = null AND Formula != null
 metadata_list: type=ApprovalProcess
 soql_query: SELECT COUNT(Id) total FROM PermissionSet WHERE IsOwnedByProfile = false AND NamespacePrefix = null AND Type != 'Group'
 soql_query: SELECT COUNT(Id) total FROM PermissionSetGroup
@@ -256,6 +292,9 @@ find force-app/main/default/lwc -mindepth 1 -maxdepth 1 -type d | wc -l
 Supplement with MCP queries for live-only data (Profiles, Permission Sets,
 PSGs, user counts).
 
+Formula fields have no quick-pass `COUNT`. `CustomField.Formula` is not a
+column. C7 counts them after reading `Metadata.formula`.
+
 ### A2 — Surface metadata for Apex classes (local only)
 
 Fetch name, size, and API version — no body — for all local Apex classes.
@@ -269,7 +308,7 @@ tooling_api_query: SELECT Id, Name, LengthWithoutComments, ApiVersion
   ORDER BY Id
 ```
 
-If the response includes `instructions.artifactId`, retrieve using the
+If the response includes `artifactAccess.artifactId`, retrieve using the
 strategy for your execution mode (see `references/mcp-pagination.md`).
 
 **sfdx-repo mode** — read `-meta.xml` files for ApiVersion; use file size as
@@ -405,8 +444,8 @@ AUDIT_TYPE: fresh | incremental (previous: {PREV_DATE})
 
 ### A6 — Scale Gate
 
-After writing `audit_state.md`, check whether the org is large enough to
-warrant special handling. Count the scoreable components per domain:
+After writing `audit_state.md`, check whether the selected scope is large
+enough to warrant special handling. Count only domains in that scope:
 
 | Domain       | Count | Over 10? |
 | ------------ | ----- | -------- |
@@ -509,11 +548,15 @@ generate reports based on what Phase A collected. Mark unscored domains as
 
 ## Phase C — Deep Dive
 
-> **MANDATORY (when user chose "Score all" in A6): Score EVERY component. No sampling. No shortcuts.**
+Run only the domains selected at dispatch. `metadata and permissions` runs
+C6, C7, C7b, C8, and C8b. It does not run C1–C5. Phase C9 checks only those
+domains.
+
+> **MANDATORY (when user chose "Score all" in A6): Score EVERY component in the selected domains. No sampling. No shortcuts.**
 >
 > When the user chose "Score all" in A6, you MUST individually fetch, read, and
-> score **every single** Apex class, trigger, Flow, and LWC component in the
-> org (minus the generated/skip list and managed packages). Do NOT:
+> score **every component in the selected domains** (minus the generated/skip
+> list and managed packages). Do NOT:
 >
 > - Score a "representative sample" and extrapolate
 > - Score only the first N items and summarize the rest
@@ -539,7 +582,8 @@ Choose your processing strategy based on what the environment supports:
 `mcp-plus-code-execution`):
 
 1. Fetch all bodies to `./audit_output/intermediate/` (via local filesystem,
-   CLI bulk retrieve, or `artifactUrl` download — whichever mode applies)
+   CLI bulk retrieve, or `artifactAccess.downloadUrl` download — whichever
+   mode applies)
 2. Run the pre-scoring orchestrator:
    ```bash
    python scripts/pre_score.py \
@@ -548,8 +592,13 @@ Choose your processing strategy based on what the environment supports:
      --threshold 70
    ```
 3. Read `./audit_output/pre_score_summary.json`. Only review components
-   listed in `needs_llm_review` (those scoring below 70% of max). Accept all
-   other scores as-is — **do not load their bodies into context**.
+   listed in `needs_llm_review` (those scoring below 70% of max — the same
+   threshold sf-apex blocks deployment on). Accept all other scores as-is —
+   **do not load their bodies into context**. Every Apex finding in
+   `apex_scores.json` / `trigger_findings.json` is a `{severity, message, line}`
+   object on the shared scale `CRITICAL > HIGH > MODERATE > LOW > INFO`
+   (see `references/report-input-schema.md`); keep that shape when you adjust
+   a score.
 4. For flagged components: read the body, apply the domain rubric, adjust the
    score if the script produced a false positive, and record the final score.
 5. Write the final JSON score files and proceed to Phase C9 / Phase D.
@@ -593,7 +642,7 @@ previous scores for unchanged components. Mark removed components.
      (bulk, one CLI call for all classes)
    - **MCP modes**: bulk query first — `tooling_api_query: SELECT Id, Name,
 Body FROM ApexClass WHERE NamespacePrefix = null ORDER BY Id`. If the
-     response includes `instructions.artifactId`, retrieve using the
+     response includes `artifactAccess.artifactId`, retrieve using the
      strategy for your mode (see `references/mcp-pagination.md`). Fall back
      to `SELECT Body FROM ApexClass WHERE Id = '<id>'` one at a time only
      if bulk query is not available.
@@ -640,7 +689,7 @@ Update `audit_state.md`: mark C1 complete, record aggregate stats.
 | Logic in trigger body instead of a handler class                | HIGH     |
 | No bulkification (SOQL/DML inside loop over Trigger.new)        | CRITICAL |
 | Multiple triggers on same object + event (execution order risk) | HIGH     |
-| Missing before/after context checks                             | MEDIUM   |
+| Missing before/after context checks                             | MODERATE |
 | ApiVersion < 55.0                                               | LOW      |
 
 **Verify:** `scored + skipped + carried_forward == Phase A local trigger count`.
@@ -677,8 +726,8 @@ against the Flow rubric. Inventory and flag:
 | Finding                                         | Severity |
 | ----------------------------------------------- | -------- |
 | Active Process Builder (should migrate to Flow) | HIGH     |
-| > 10 criteria nodes                             | MEDIUM   |
-| Invokes Apex actions                            | MEDIUM   |
+| > 10 criteria nodes                             | MODERATE |
+| Invokes Apex actions                            | MODERATE |
 | Multiple Process Builders on same object        | HIGH     |
 
 Write to `./audit_output/intermediate/process_builders/inventory.md`.
@@ -746,7 +795,7 @@ Findings classification:
 | -------- | ------------------------------------------------------------------------------------------- |
 | CRITICAL | Non-admin PS with ModifyAllData; orphaned PS with broad access                              |
 | HIGH     | PS with ViewAllData on sensitive objects; outdated PSGs; custom Profiles with ModifyAllData |
-| MEDIUM   | Overlapping PSs that should be consolidated into PSGs                                       |
+| MODERATE | Overlapping PSs that should be consolidated into PSGs                                       |
 | LOW      | Missing descriptions on PSs; unused Profiles                                                |
 
 Write outputs to `./audit_output/intermediate/permissions/`.
@@ -765,15 +814,32 @@ For each custom object:
 
 #### Validation rules
 
-Fetch the **full formula body** so hardcoded values can be detected:
+`ErrorConditionFormula` is not a column on Tooling `ValidationRule`. Selecting
+it returns `INVALID_FIELD`. The formula is `Metadata.errorConditionFormula`,
+and a query that selects `Metadata` returns one row — the same constraint as
+Flow.
+
+List the rules first (this query can return many rows):
 
 ```
-tooling_api_query: SELECT Id, EntityDefinition.QualifiedApiName, ValidationName,
-  Active, Description, ErrorConditionFormula, ErrorMessage
-  FROM ValidationRule WHERE NamespacePrefix = null
+tooling_api_query: SELECT Id, ValidationName, Active, Description, ErrorMessage,
+  EntityDefinition.QualifiedApiName
+  FROM ValidationRule
+  WHERE NamespacePrefix = null
 ```
 
-For each validation rule, scan `ErrorConditionFormula` for anti-patterns using
+Then, for each Id, one query:
+
+```
+tooling_api_query: SELECT Id, Metadata
+  FROM ValidationRule
+  WHERE Id = '<ruleId>'
+```
+
+Read `Metadata.errorConditionFormula`. Do not select `ErrorConditionFormula`,
+and do not select `Metadata` for more than one rule at a time.
+
+For each validation rule, scan that formula for anti-patterns using
 these regex patterns:
 
 | Pattern (case-insensitive)                                                                                                                                                 | What it catches                                               |
@@ -790,31 +856,65 @@ Findings for validation rules:
 | ------------------------------------------------------------------ | -------- |
 | Formula contains hardcoded Record ID(s)                            | HIGH     |
 | Formula contains hardcoded Campaign name(s)                        | HIGH     |
-| Formula contains hardcoded Profile name(s)                         | MEDIUM   |
-| Formula contains hardcoded URL(s)                                  | MEDIUM   |
-| Formula contains hardcoded record-type or picklist value string(s) | MEDIUM   |
-| Active rule with no description                                    | MEDIUM   |
-| Rule with no bypass mechanism (`$Permission` or custom setting)    | MEDIUM   |
+| Formula contains hardcoded Profile name(s)                         | MODERATE |
+| Formula contains hardcoded URL(s)                                  | MODERATE |
+| Formula contains hardcoded record-type or picklist value string(s) | MODERATE |
+| Active rule with no description                                    | MODERATE |
+| Rule with no bypass mechanism (`$Permission` or custom setting)    | MODERATE |
 | Inactive rules (cleanup candidates)                                | LOW      |
-| Object with > 20 active rules (complexity risk)                    | MEDIUM   |
+| Object with > 20 active rules (complexity risk)                    | MODERATE |
 
 #### Formula fields
 
-Fetch formula field definitions for every local custom object:
+`CustomField` has no `Formula`, `QualifiedApiName`, `DataType`, or
+`EntityDefinition` column. `WHERE Formula != null` returns `INVALID_FIELD`.
+The formula text is `Metadata.formula` on `FieldDefinition`, and `Metadata`
+returns one row. Do not pass `format=xml` (or `format=source`) on a
+`CustomField` query to get the formula: that retrieve returns the parent
+object file once per field, so several Account fields produce several copies
+of the same `Account.object`.
+
+`FieldDefinition` must be filtered by `EntityDefinition.QualifiedApiName`.
+Run it for every local custom object, and for every standard object that has
+local custom fields. Standard object names are the `CustomField.TableEnumOrId`
+values that are API names. On a custom object, `TableEnumOrId` is the object
+Id, not the API name — do not filter `CustomField` with a custom object's
+API name.
 
 ```
-tooling_api_query: SELECT Id, EntityDefinition.QualifiedApiName, DeveloperName,
-  QualifiedApiName, DataType, TableEnumOrId, Formula
+tooling_api_query: SELECT TableEnumOrId
   FROM CustomField
-  WHERE NamespacePrefix = null AND Formula != null
+  WHERE NamespacePrefix = null
 ```
 
-> **Note:** The `Formula` field is only available via the Tooling API on
-> `CustomField`. In `sfdx-repo` mode, read formula bodies from
-> `force-app/main/default/objects/<Object>/fields/<Field>.field-meta.xml`
-> (the `<formula>` element).
+For each object API name:
 
-For each formula field, scan the `Formula` body for the same anti-patterns
+```
+tooling_api_query: SELECT QualifiedApiName, DataType
+  FROM FieldDefinition
+  WHERE EntityDefinition.QualifiedApiName = '<ObjectApiName>'
+    AND IsCalculated = true
+    AND NamespacePrefix = null
+```
+
+Then one query per calculated field:
+
+```
+tooling_api_query: SELECT QualifiedApiName, Metadata
+  FROM FieldDefinition
+  WHERE EntityDefinition.QualifiedApiName = '<ObjectApiName>'
+    AND QualifiedApiName = '<FieldApiName>'
+```
+
+Read `Metadata.formula`. When it is null, the field is calculated but not a
+formula (a roll-up summary). Do not scan it as a formula. The Phase A formula
+count is the number of non-null formulas. There is no single `COUNT` for it.
+
+> **`sfdx-repo` mode:** read formula bodies from
+> `force-app/main/default/objects/<Object>/fields/<Field>.field-meta.xml`
+> (the `<formula>` element). Do not call the Tooling queries above.
+
+For each formula field, scan the formula body for the same anti-patterns
 listed above for validation rules (hardcoded IDs, Campaign names, Profile
 names, URLs, record-type/picklist strings).
 
@@ -824,12 +924,12 @@ Additional formula-field-specific findings:
 | ------------------------------------------------------------------ | -------- |
 | Formula contains hardcoded Record ID(s)                            | HIGH     |
 | Formula contains hardcoded Campaign name(s)                        | HIGH     |
-| Formula contains hardcoded Profile name(s)                         | MEDIUM   |
-| Formula contains hardcoded URL(s)                                  | MEDIUM   |
-| Formula contains hardcoded record-type or picklist value string(s) | MEDIUM   |
+| Formula contains hardcoded Profile name(s)                         | MODERATE |
+| Formula contains hardcoded URL(s)                                  | MODERATE |
+| Formula contains hardcoded record-type or picklist value string(s) | MODERATE |
 | Formula references field that does not exist (compile error risk)  | HIGH     |
-| Formula exceeds 5 000 characters (readability / compile-size risk) | MEDIUM   |
-| Formula uses `VLOOKUP` (deprecated function)                       | MEDIUM   |
+| Formula exceeds 5 000 characters (readability / compile-size risk) | MODERATE |
+| Formula uses `VLOOKUP` (deprecated function)                       | MODERATE |
 | Formula has deeply nested `IF` statements (> 5 levels)             | LOW      |
 
 Write formula field findings to
@@ -857,29 +957,43 @@ independently — either one in isolation is worth surfacing.
 
 #### Step 1 — Identify custom fields with no data
 
-For each local custom object (from C7), query for custom fields that have zero
-populated records. Use a single Tooling API query per object to get all custom
-fields, then check population via SOQL:
+For each local custom object (from C7), and for each standard object found in
+C7, list custom fields with `FieldDefinition`. `CustomField` has no
+`QualifiedApiName` or `DataType` column, and its `TableEnumOrId` is the object
+Id for a custom object, so filtering it by API name returns nothing.
 
 ```
-tooling_api_query: SELECT DeveloperName, QualifiedApiName, DataType,
-  Description, TableEnumOrId
-  FROM CustomField
-  WHERE NamespacePrefix = null
-    AND TableEnumOrId = '<CustomObject__c>'
+tooling_api_query: SELECT QualifiedApiName, DataType, Description
+  FROM FieldDefinition
+  WHERE EntityDefinition.QualifiedApiName = '<ObjectApiName>'
+    AND NamespacePrefix = null
 ```
 
-For each custom field, check whether any record has data:
+Keep rows whose `QualifiedApiName` ends in `__c`.
+
+For each of those fields, check whether any record has data:
 
 ```
-soql_query: SELECT COUNT(Id) total FROM <Object__c> WHERE <Field__c> != null LIMIT 1
+soql_query: SELECT COUNT(Id) total
+  FROM <ObjectApiName>
+  WHERE <FieldApiName> != null
 ```
+
+When that query returns `INVALID_FIELD` or `INSUFFICIENT_ACCESS`, the field
+exists — it was just listed — and the auditing user cannot read it. Salesforce
+returns `INVALID_FIELD` for a hidden field even when the user is a System
+Administrator. Do not retry under another name, and do not treat the error as
+"no data" or as a reason to stop C7b. Set `has_data` to `null`, `category` to
+`Unknown`, `severity` to `MODERATE`, and add a finding whose message is
+"Field-level security blocks the auditing user from reading this field, so
+population is unknown." Continue with the other fields. Include the row in
+`unused_fields.json` so the report shows the gap.
 
 > **Performance note:** For objects with many custom fields, batch the
 > population checks — run up to 10 in parallel where the mode supports it.
 > In `sfdx-repo` mode, skip population checks (record data is not available
-> locally) and set `has_data: null` in the output JSON. The report generator
-> renders this as "Unknown" in all formats.
+> locally) and set `has_data` to `null` with no FLS finding. The report
+> generator renders `null` as "Unknown" in all formats.
 
 #### Step 2 — Identify custom objects with no records
 
@@ -900,49 +1014,81 @@ artifacts. A field/object is "unreferenced" if it does not appear in any of:
    fetched bodies (from C1/C2 intermediate files)
 2. **Flows** — search Flow XML for the field/object API name (from C3
    intermediate files)
-3. **Validation rules** — search `ErrorConditionFormula` for the field API name
-   (from C7 data)
-4. **Formula fields** — search `Formula` body for the field API name (from C7
-   data)
+3. **Validation rules** — search the formula retrieved in C7
+   (`Metadata.errorConditionFormula`) for the field API name
+4. **Formula fields** — search the formula body retrieved in C7 for the field
+   API name
 5. **Workflow rules** — search criteria and field-update formulas (from C8 data)
-6. **Page layouts** — query layout assignments:
+6. **Page layouts** — list exact layout names, then read those names.
+   `metadata_read` does not accept a wildcard; `Project__c-*` is rejected.
+
    ```
-   metadata_read: type=Layout, fullNames=["<Object__c>-*"]
+   metadata_list: type=Layout
    ```
-   Check whether the field appears in any layout section.
-7. **Reports and list views** — query via Tooling API:
+
+   Keep `fullName` values that start with the object API name and a hyphen,
+   then:
+
    ```
-   tooling_api_query: SELECT Id, DeveloperName FROM Report
-     WHERE DeveloperName LIKE '%<ObjectName>%'
+   metadata_read: type=Layout, fullNames=["Project__c-Project Layout"]
    ```
+
+   Use the names `metadata_list` returned. Check whether the field appears in
+   any layout section.
+
+7. **Reports** — `Report` is not a Tooling object, so `tooling_api_query` on
+   `Report` is invalid. A `DeveloperName` filter does not detect a field
+   reference. Inventory with `soql_query` (same object C10 uses):
+
+   ```
+   soql_query: SELECT Id, Name, DeveloperName, FolderName
+     FROM Report
+   ```
+
+   The metadata full name is `<FolderName>/<DeveloperName>`. Unfiled public
+   reports use the folder `unfiled$public`. When the SOQL folder name does not
+   match a metadata name, list the folder with `metadata_list`
+   (`type=Report`, `folder` set to that report folder) and use the `fullName`
+   it returns. Then read exact names only:
+
+   ```
+   metadata_read: type=Report, fullNames=["Sales_Reports/Pipeline_by_Stage"]
+   ```
+
+   A field is referenced when its API name appears in the report's columns,
+   filters, groupings, or buckets. If a read fails, record that report check
+   as unknown. Do not mark the field unreferenced because the read failed.
+   List views are the same rule: `metadata_list` type `ListView`, then
+   `metadata_read` of the exact `ObjectApiName.ListViewName`.
 
 > **`sfdx-repo` mode:** search for the field/object API name across all files
 > in `force-app/` using `grep -r`. For page layouts, check
 > `force-app/main/default/layouts/<Object>-*.layout-meta.xml`.
 
 > **Shortcut for large orgs:** If the org has more than 500 custom fields
-> total, limit the cross-reference search to fields that already failed the
-> population check (no data). Fields with data are less likely to be truly
-> unused.
+> total, limit the cross-reference search to fields that already have no data.
+> Fields with data are less likely to be truly unused. A population check
+> blocked by field-level security is not "no data"; leave those rows Unknown.
 
 #### Step 4 — Classify and write findings
 
 For each custom field, assign a category:
 
-| Condition                   | Category           | Severity |
-| --------------------------- | ------------------ | -------- |
-| No data AND no references   | Unused             | HIGH     |
-| No data but has references  | Empty              | MEDIUM   |
-| Has data but no references  | Unreferenced       | MEDIUM   |
-| Has data and has references | Active (no action) | —        |
+| Condition                                        | Category           | Severity |
+| ------------------------------------------------ | ------------------ | -------- |
+| No data AND no references                        | Unused             | HIGH     |
+| No data but has references                       | Empty              | MODERATE |
+| Has data but no references                       | Unreferenced       | MODERATE |
+| Has data and has references                      | Active (no action) | —        |
+| Population check blocked by field-level security | Unknown            | MODERATE |
 
 For each custom object with no records:
 
 | Condition                      | Category           | Severity |
 | ------------------------------ | ------------------ | -------- |
 | No records AND no references   | Unused             | HIGH     |
-| No records but has references  | Empty              | MEDIUM   |
-| Has records but no references  | Unreferenced       | MEDIUM   |
+| No records but has references  | Empty              | MODERATE |
+| Has records but no references  | Unreferenced       | MODERATE |
 | Has records and has references | Active (no action) | —        |
 
 Write findings to:
@@ -957,6 +1103,7 @@ Update `audit_state.md`: mark C7b complete, record counts:
 - Unused fields (no data + no references): {n}
 - Empty fields (no data, but referenced): {n}
 - Unreferenced fields (has data, but not referenced): {n}
+- Fields blocked by field-level security (population unknown): {n}
 - Unused objects: {n}
 - Empty objects: {n}
 - Unreferenced objects: {n}
@@ -1003,12 +1150,12 @@ Findings:
 | --------------------------------------------------------------------- | -------- |
 | Active Workflow Rule (should migrate to Flow)                         | HIGH     |
 | Field updates that may conflict with Flows on same object             | CRITICAL |
-| Outbound messages (integration dependency)                            | MEDIUM   |
+| Outbound messages (integration dependency)                            | MODERATE |
 | Multiple automation types on same object (Workflow + Flow + PB)       | CRITICAL |
 | Criteria formula contains hardcoded Record ID(s)                      | HIGH     |
 | Criteria formula contains hardcoded Campaign name(s)                  | HIGH     |
 | Field-update formula contains hardcoded Record ID(s)                  | HIGH     |
-| Field-update formula contains hardcoded value(s) (Profile, URL, etc.) | MEDIUM   |
+| Field-update formula contains hardcoded value(s) (Profile, URL, etc.) | MODERATE |
 
 Update `audit_state.md`: mark C8 complete.
 
@@ -1036,8 +1183,8 @@ Findings:
 | Finding                                                    | Severity |
 | ---------------------------------------------------------- | -------- |
 | Entry criteria contains hardcoded Record ID(s)             | HIGH     |
-| Entry criteria contains hardcoded Campaign/Profile name(s) | MEDIUM   |
-| Step criteria contains hardcoded value(s)                  | MEDIUM   |
+| Entry criteria contains hardcoded Campaign/Profile name(s) | MODERATE |
+| Step criteria contains hardcoded value(s)                  | MODERATE |
 | Active approval process with no description                | LOW      |
 
 #### Escalation rules
@@ -1075,10 +1222,10 @@ Inspect each `<autoResponseRule>` → `<ruleEntry>` for `<formula>` or
 | Finding                                                      | Severity |
 | ------------------------------------------------------------ | -------- |
 | Approval entry/step criteria contains hardcoded Record ID(s) | HIGH     |
-| Approval entry/step criteria contains hardcoded name(s)      | MEDIUM   |
-| Escalation rule criteria contains hardcoded value(s)         | MEDIUM   |
-| Assignment rule criteria contains hardcoded value(s)         | MEDIUM   |
-| Auto-response rule criteria contains hardcoded value(s)      | MEDIUM   |
+| Approval entry/step criteria contains hardcoded name(s)      | MODERATE |
+| Escalation rule criteria contains hardcoded value(s)         | MODERATE |
+| Assignment rule criteria contains hardcoded value(s)         | MODERATE |
+| Auto-response rule criteria contains hardcoded value(s)      | MODERATE |
 
 Write all C8b findings to
 `./audit_output/intermediate/declarative_logic/other_rules.md` and persist
@@ -1120,7 +1267,7 @@ For each item, classify:
 
 | Finding                                              | Severity |
 | ---------------------------------------------------- | -------- |
-| Report/Dashboard never run/viewed                    | MEDIUM   |
+| Report/Dashboard never run/viewed                    | MODERATE |
 | Report/Dashboard not run/viewed in > 12 months       | LOW      |
 | Duplicate report/dashboard names across folders      | LOW      |
 | Folder with > 50 items (organisational complexity)   | LOW      |
@@ -1152,7 +1299,7 @@ Persist to `reports_dashboards.json`.
       "is_stale": false
     }
   ],
-  "findings": [{ "severity": "MEDIUM", "message": "12 reports have never been run" }]
+  "findings": [{ "severity": "MODERATE", "message": "12 reports have never been run" }]
 }
 ```
 
@@ -1198,9 +1345,9 @@ soql_query: SELECT Id, DeveloperName
 | ----------------------------------------------------------- | -------- |
 | Named Credential with deprecated authentication protocol    | HIGH     |
 | Connected App with no description                           | LOW      |
-| Outbound Message using API version < 50.0                   | MEDIUM   |
-| Platform Event with no subscribers (orphaned)               | MEDIUM   |
-| External Service with no active references in Flows or Apex | MEDIUM   |
+| Outbound Message using API version < 50.0                   | MODERATE |
+| Platform Event with no subscribers (orphaned)               | MODERATE |
+| External Service with no active references in Flows or Apex | MODERATE |
 | Named Credential endpoint using HTTP (not HTTPS)            | CRITICAL |
 | > 10 Connected Apps (review consolidation opportunities)    | LOW      |
 
@@ -1263,7 +1410,7 @@ For each class/trigger in the coverage data:
 | ------------------------------------------------------------- | -------- |
 | Org-wide coverage below 75% (deployment risk)                 | CRITICAL |
 | Class with 0% test coverage                                   | HIGH     |
-| Class with coverage below 75%                                 | MEDIUM   |
+| Class with coverage below 75%                                 | MODERATE |
 | Coverage data is empty or stale (recommend running all tests) | HIGH     |
 | Trigger with no test coverage                                 | HIGH     |
 
@@ -1323,10 +1470,10 @@ For each license:
 | Finding                                               | Severity |
 | ----------------------------------------------------- | -------- |
 | License with < 10% utilisation (potential cost waste) | HIGH     |
-| License with > 90% utilisation (capacity risk)        | MEDIUM   |
+| License with > 90% utilisation (capacity risk)        | MODERATE |
 | Expired license still present                         | HIGH     |
-| Package license expiring within 90 days               | MEDIUM   |
-| Permission Set License with 0 assignments             | MEDIUM   |
+| Package license expiring within 90 days               | MODERATE |
+| Permission Set License with 0 assignments             | MODERATE |
 | License cost optimisation opportunity > $5K annually  | HIGH     |
 
 Write to `./audit_output/intermediate/licensing/`.
@@ -1419,11 +1566,11 @@ Cross-cutting analysis:
 | Finding                                                       | Severity |
 | ------------------------------------------------------------- | -------- |
 | User inactive > 90 days (security risk — should deactivate)   | HIGH     |
-| User with no Role assigned (visibility gap)                   | MEDIUM   |
+| User with no Role assigned (visibility gap)                   | MODERATE |
 | > 10 users on System Administrator profile                    | HIGH     |
-| User with > 15 Permission Set assignments (over-permissioned) | MEDIUM   |
+| User with > 15 Permission Set assignments (over-permissioned) | MODERATE |
 | Profile used by only 1 user (consolidation candidate)         | LOW      |
-| User created but never logged in                              | MEDIUM   |
+| User created but never logged in                              | MODERATE |
 
 Write to `./audit_output/intermediate/team/`.
 Persist to `team_evaluation.json`.
@@ -1497,10 +1644,10 @@ tooling_api_query: SELECT Id, Status, CreatedDate, CreatedBy.Name,
 | Finding                                                      | Severity |
 | ------------------------------------------------------------ | -------- |
 | Deployment failure rate > 20%                                | HIGH     |
-| Changes made by a now-deactivated user                       | MEDIUM   |
-| > 50 setup changes in a single day by one user (change risk) | MEDIUM   |
+| Changes made by a now-deactivated user                       | MODERATE |
+| > 50 setup changes in a single day by one user (change risk) | MODERATE |
 | No deployments in last 90 days (stale org / manual changes)  | LOW      |
-| Permission-related changes without documented change request | MEDIUM   |
+| Permission-related changes without documented change request | MODERATE |
 | Production changes outside business hours (> 50% of changes) | LOW      |
 
 Write to `./audit_output/intermediate/change_history/`.
@@ -1585,11 +1732,27 @@ should be marked "Not audited" and do not block report generation.
 
 ## Phase D — Reports
 
-Produce three report files in `./audit_output/`. See `references/report-template.md`
-for brand tokens (Cirra AI blue `#417AE4`, cyan `#14DDDD`), HTML CSS, docx-js
-patterns, and openpyxl patterns — follow it exactly for consistent output.
-If the user provides their own template, use that instead — their template
-always takes precedence over the default.
+What you write depends on the scope from dispatch.
+
+**Scoped audit** (anything other than `full`): write one HTML report covering
+only the domains that ran. Do not add empty sections for domains that did not
+run, and do not produce the 12 standalone documents. In `mcp-core`, and in any
+chat host with no Python (including a page published as a claude.ai artifact),
+write that HTML yourself from `references/report-template.md`. Copy its CSS
+verbatim, including the dark-mode tokens. Where Python is available you may
+instead run `generate_reports.py --no-standalone` on the JSON files you
+actually wrote. The script omits sections that have no data.
+
+**Full audit**: produce the three core reports below. Produce a standalone
+document only when its source JSON exists. The 15-file list further down is
+the full-audit ceiling, not a requirement for a scoped audit or a small org.
+In `mcp-core`, write the one HTML report and skip `generate_reports.py`.
+
+See `references/report-template.md` for brand tokens (Cirra AI blue `#417AE4`,
+cyan `#14DDDD`), HTML CSS including dark mode, docx-js patterns, and openpyxl
+patterns — follow it exactly for consistent output. If the user provides their
+own template, use that instead — their template always takes precedence over
+the default.
 
 **For incremental audits:** include all components (changed + unchanged) in
 reports. Mark each component's status:
@@ -1675,7 +1838,7 @@ Same content as Word, formatted for browser. Include:
 ### Standalone documents (12 additional files)
 
 After generating the 3 core reports, produce 12 standalone documents. This
-brings the total output to **18 documents** from a single org scan.
+brings the total output to **15 documents** from a single org scan.
 
 Run `generate_reports.py` with `--standalone` to produce all standalone
 documents. The script reads the same intermediate JSON files and generates:
@@ -1740,7 +1903,7 @@ For each object, check 3–5 key fields for null/blank rates. Write results to
 }
 ```
 
-#### Complete file manifest (18 documents)
+#### Complete file manifest (15 documents)
 
 After Phase D, `audit_output/` should contain:
 
@@ -1766,14 +1929,14 @@ Customer_Report.docx
 Strategic_Engagement_Plan.docx
 Technical_Team_Briefing.html
 
-# Always present
+# Working files (not part of the 15 reports)
 audit_state.md
 audit_summary.json
 ```
 
 ### Post-generation review
 
-After all 18 reports are written, ask the user:
+After the reports for this scope are written, ask the user:
 
 > "Reports are ready. Would you like to adjust the style, layout, or structure
 > of any of the reports before we wrap up?"
@@ -1811,7 +1974,7 @@ Tell the user:
   managed packages)
 - [If incremental] **Delta summary**: what changed since last audit,
   score trends (improved / regressed / unchanged)
-- **Where report files were saved** (list all 18 documents)
+- **Where report files were saved** (list the files this scope produced)
 
 Update `audit_state.md`: mark all phases complete.
 

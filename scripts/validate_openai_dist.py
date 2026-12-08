@@ -68,6 +68,10 @@ def referenced_paths(skill_dir: Path, skill_md: Path) -> list[str]:
     for match in re.finditer(
         r"(?:references|scripts|assets)/[A-Za-z0-9_./\-]+", text
     ):
+        start = match.start()
+        # Skip a suffix of a URL or a cross-skill path (../sf-apex/references/...).
+        if start > 0 and text[start - 1] == "/":
+            continue
         refs.append(match.group(0).rstrip(").,;`\"'"))
     yaml_path = skill_dir / "agents" / "openai.yaml"
     if yaml_path.exists():

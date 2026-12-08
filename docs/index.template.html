@@ -138,6 +138,57 @@
         font-size: 0.875rem;
         margin-bottom: 0.6rem;
       }
+      .card-desc--expandable > summary {
+        list-style: none;
+        display: block;
+        cursor: pointer;
+      }
+      .card-desc--expandable > summary::-webkit-details-marker,
+      .card-desc--expandable > summary::marker {
+        display: none;
+        content: none;
+      }
+      .card-desc--expandable[open] {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.15rem;
+      }
+      .card-desc--expandable[open] > .card-desc-full {
+        order: 1;
+      }
+      .card-desc--expandable[open] > summary {
+        order: 2;
+      }
+      .card-desc--expandable .desc-less {
+        display: none;
+      }
+      .card-desc--expandable[open] .card-desc-preview,
+      .card-desc--expandable[open] .desc-more {
+        display: none;
+      }
+      .card-desc--expandable[open] .desc-less {
+        display: inline;
+        margin-left: 0;
+      }
+      .card-desc--expandable .desc-more,
+      .card-desc--expandable .desc-less {
+        color: var(--accent);
+        font-weight: 600;
+        font-size: 0.8rem;
+        margin-left: 0.35rem;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .card-desc--expandable summary:hover .desc-more,
+      .card-desc--expandable summary:hover .desc-less {
+        text-decoration: underline;
+      }
+      .card-desc--expandable summary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 3px;
+      }
       .card-tags {
         display: flex;
         flex-wrap: wrap;
@@ -181,6 +232,21 @@
         background: transparent;
         color: var(--accent);
         border: 1px solid var(--accent);
+      }
+      .card-dl {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.35rem;
+        flex-shrink: 0;
+      }
+      .dl-alt {
+        font-size: 0.75rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .dl-alt:hover {
+        color: var(--accent);
       }
 
       /* ── How to install section ── */
@@ -248,6 +314,9 @@
         .card {
           flex-direction: column;
           gap: 0.75rem;
+        }
+        .card-dl {
+          align-items: flex-start;
         }
       }
     </style>
@@ -494,6 +563,10 @@
         generic Agent Skills packages.
       </p>
       <p style="color: var(--muted); font-size: 0.875rem; margin-bottom: 1.25rem">
+        Downloads are <code>.zip</code> by default (works with most AI clients). A
+        <code>.skill</code> file is also available for Claude.
+      </p>
+      <p style="color: var(--muted); font-size: 0.875rem; margin-bottom: 1.25rem">
         See <a href="#how-to-install">below &#8595;</a> for detailed install instructions.
       </p>
 
@@ -510,10 +583,10 @@
         "
       >
         <li><a href="#claude-cowork">Claude Cowork</a></li>
-        <li><a href="#claude-code-cli">Claude Code (CLI)</a></li>
         <li><a href="#chatgpt">ChatGPT Work</a></li>
         <li><a href="#openai-codex">OpenAI Codex</a></li>
         <li><a href="#claude-web-or-desktop">Claude Chat (web or desktop)</a></li>
+        <li><a href="#claude-code-cli">Claude Code (CLI)</a></li>
       </ul>
       <p>
         Installation steps may change as the AI platforms and the skills standards evolve. Please

@@ -269,7 +269,8 @@ def build() -> dict:
     mcp = {
         "mcpServers": {
             "cirra-ai": {
-                "url": "https://mcp.cirra.ai/mcp"
+                "type": "http",
+                "url": "https://mcp.cirra.ai/mcp",
             }
         }
     }

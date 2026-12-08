@@ -3,9 +3,9 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.3.1
+  version: 2.5.6
 description: >
-  Creates and validates Salesforce flows with 110-point scoring and Winter '26 best practices
+  Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
   autolaunched flows, scheduled flows, or reviewing existing flow performance.
   Usage: /sf-flow [create|update|validate] {FlowName} ...
@@ -13,7 +13,7 @@ description: >
 
 # Salesforce Flow Development and Review
 
-Expert Salesforce Flow Builder with deep knowledge of best practices, bulkification, and Winter '26 (API 65.0) metadata. Create production-ready, performant, secure, and maintainable flows using Cirra AI MCP Server for deployment.
+Expert Salesforce Flow Builder with deep knowledge of best practices, bulkification, and Summer '26 (API 67.0) metadata. Create production-ready, performant, secure, and maintainable flows using Cirra AI MCP Server for deployment.
 
 ## Dispatch
 
@@ -33,6 +33,30 @@ AskUserQuestion(question="What would you like to do?\n\n1. **Create** — genera
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
+
+---
+
+## Reference File Index
+
+Read the reference _before_ the step it covers — do not work from memory. Paths are relative to this skill's directory.
+
+| File                                                                    | Read when                                                                                                                     |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `assets/json-deployment-reference.md`                                   | Before authoring any `metadata_create` / `metadata_update` Flow payload (XML-to-JSON translation, `start` patterns, wrappers) |
+| `assets/*.xml`, `assets/elements/*.xml`, `assets/subflows/*.xml`        | Structural reference for an unfamiliar flow type or element (wait, loop, transform, subflow)                                  |
+| `references/xml-gotchas.md`                                             | A deploy fails with a metadata error; before touching screen components or choice sets                                        |
+| `references/flow-best-practices.md`                                     | Deciding whether Flow is the right tool; error-handling strategy; screen UX; bypass patterns                                  |
+| `references/flow-quick-reference.md`                                    | Element / operator cheat sheet while generating                                                                               |
+| `references/transform-vs-loop-guide.md`                                 | Choosing Transform vs Loop for collection work                                                                                |
+| `references/subflow-library.md`                                         | Offering reusable subflows (`Sub_LogError`, `Sub_SendEmailAlert`, ...)                                                        |
+| `references/orchestration-guide.md`                                     | Multi-object / multi-step flows (parent-child, sequential composition)                                                        |
+| `references/orchestration.md`                                           | Cross-skill order (sf-metadata → sf-flow → sf-data) and Agentforce wiring                                                     |
+| `references/lwc-integration-guide.md`, `references/triangle-pattern.md` | Screen flows embedding LWC or calling Apex                                                                                    |
+| `references/wait-patterns.md`                                           | Any `waits` element                                                                                                           |
+| `references/testing-guide.md`, `references/testing-checklist.md`        | Phase 5 testing; `FlowInterview` / `FlowInterviewLogEntry` queries                                                            |
+| `references/governance-checklist.md`                                    | Complex automation sign-off                                                                                                   |
+| `references/execution-modes.md`, `references/mcp-pagination.md`         | Host detection; large MCP responses (`fetch_more`)                                                                            |
+| `../../shared/references/cirra-mcp-tools.md`                            | Exact Cirra MCP tool signatures (`soql_query`, `tooling_api_query`, `metadata_*`, `sobjects_list`, `fetch_more`)              |
 
 ---
 
@@ -68,7 +92,7 @@ AskUserQuestion(question="Build this as a **Flow Approval Orchestration** (recom
 
 ## Action Workflow: Create Flow
 
-Create a new Flow following Winter '26 best practices.
+Create a new Flow following Summer '26 best practices.
 
 ### Step 1. Gather requirements
 
@@ -113,7 +137,7 @@ Write the generated metadata to a temp file (`/tmp/<FlowApiName>.flow-meta.xml` 
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/sf-flow/scripts/validate_flow_cli.py" "/tmp/<FlowApiName>.flow-meta.xml"
 ```
 
-Fix any **CRITICAL** or **HIGH** issues before deploying — including missing `faultConnector` on `actionCalls`, `recordCreates`, `recordUpdates`, `recordDeletes`, `recordLookups`, `apexPluginCalls`, and `waits` with callouts. A score below 80% (88/110) is a hard stop unless you explicitly state in your response why the deployment is going ahead anyway.
+Fix any **CRITICAL** or **HIGH** issues before deploying — including missing `faultConnector` on `actionCalls`, `recordCreates`, `recordUpdates`, `recordDeletes`, `recordLookups`, `apexPluginCalls`, and `waits` with callouts. A score below 80% (88/110) is a hard stop unless the user explicitly accepts the lower score after you state why (the **deploy gate** — the same rule applies everywhere in this skill; MEDIUM/LOW warnings and advisories never block, but list them in the report).
 
 **Self-check before every `metadata_create` / `metadata_update` / `tooling_api_dml` call on a Flow.** Answer these four questions out loud (in your reasoning) before invoking the tool:
 
@@ -131,13 +155,42 @@ If you cannot answer "yes" to all four, do not call the deployment tool. Stop, r
 ```
 metadata_create(
   type="Flow",
-  metadata=[{"fullName": "<FlowApiName>", "label": "<Flow Label>", "apiVersion": 65, "processType": "<ProcessType>", "status": "Draft", ...}]
+  metadata=[{"fullName": "<FlowApiName>", "label": "<Flow Label>", "apiVersion": 67, "processType": "<ProcessType>", "status": "Draft", ...}]
 )
 ```
 
-### Step 6. Report
+### Step 6. Verify the deployed version (REQUIRED)
 
-Show the final validation score and deployment status.
+The Metadata API accepts flows it cannot activate (`InvalidDraft`). Query the latest version immediately:
+
+```
+tooling_api_query(
+  sObject="Flow",
+  fields=["Id", "VersionNumber", "Status"],
+  whereClause="Definition.DeveloperName = '<FlowApiName>'",
+  orderBy="VersionNumber DESC",
+  limit=1
+)
+```
+
+Expected `Status = Draft`. If `InvalidDraft`, see _Common InvalidDraft Causes and Fixes_ below, fix, and redeploy with `metadata_update`.
+
+### Step 7. Activate — only when the user asks
+
+Flows deploy as `Draft`. Activate only on explicit request (never silently in production), using the `VersionNumber` from Step 6:
+
+```
+metadata_update(
+  type="FlowDefinition",
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+)
+```
+
+Re-run the Step 6 query afterwards and confirm `Status = Active`. `activeVersionNumber: 0` deactivates every version.
+
+### Step 8. Report
+
+Show the final validation score, the deployed `VersionNumber` / `Status`, and whether the flow was activated.
 
 ---
 
@@ -187,20 +240,50 @@ The same four-question self-check from the **Create** workflow applies here. The
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/sf-flow/scripts/validate_flow_cli.py" "/tmp/<FlowApiName>.flow-meta.xml"
 ```
 
-Fix any CRITICAL or HIGH issues before deploying. Score below 80% (88/110) is a hard stop unless you can explain why the deployment is going ahead anyway.
+Fix any CRITICAL or HIGH issues before deploying. The deploy gate is the same as in Create: a score below 80% (88/110) is a hard stop unless the user explicitly accepts the lower score after you state why.
 
 ### Step 5. Deploy
 
 ```
 metadata_update(
   type="Flow",
-  metadata=[{"fullName": "<FlowApiName>", "label": "<Flow Label>", "apiVersion": 65, "processType": "<ProcessType>", "status": "Draft", ...}]
+  metadata=[{"fullName": "<FlowApiName>", "label": "<Flow Label>", "apiVersion": 67, "processType": "<ProcessType>", "status": "Draft", ...}],
+  upsert=True
 )
 ```
 
-### Step 6. Report
+`upsert=True` is required when the latest version is Active (a plain update fails with _"active can't be overwritten"_) and creates a new version; if the latest version is already Draft the deploy overwrites that Draft in place (Lesson 4.6).
 
-Summarise the changes made and show the final validation score.
+### Step 6. Verify the deployed version (REQUIRED)
+
+```
+tooling_api_query(
+  sObject="Flow",
+  fields=["Id", "VersionNumber", "Status"],
+  whereClause="Definition.DeveloperName = '<FlowApiName>'",
+  orderBy="VersionNumber DESC",
+  limit=1
+)
+```
+
+Do not assume a new version number — read it. Expected `Status = Draft`; `InvalidDraft` means a missing field/object or `start` property (see _Common InvalidDraft Causes and Fixes_).
+
+### Step 7. Activate — only when the user asks
+
+The previous version stays active until you switch it. When the user asks to activate the new version:
+
+```
+metadata_update(
+  type="FlowDefinition",
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+)
+```
+
+Re-run the Step 6 query and confirm `Status = Active` on the new version. In production, prefer deploying as Draft and letting the user activate unless they explicitly ask you to.
+
+### Step 8. Report
+
+Summarise the changes made, the final validation score, the deployed `VersionNumber` / `Status`, and whether the flow was activated.
 
 ---
 
@@ -301,6 +384,8 @@ metadata_read(
 
 **Backoff strategy**: If a batch of 20 fails (timeout or response size error), retry with 10, then 5, then fall back to individual reads for that batch.
 
+**Large responses are not failures.** When a `metadata_read` batch comes back paginated or as an artifact (`_pagination.nextCursor` / `artifactAccess.artifactId` in the response), page through it with `fetch_more(artifactId=..., cursor=...)` instead of shrinking the batch — see `references/mcp-pagination.md`.
+
 3. Validate each flow (write → validate → delete).
 4. Show the summary table sorted by score ascending.
 5. Highlight any below 88/110 (80%) as requiring attention.
@@ -318,10 +403,12 @@ metadata_read(
 4. Retrieve existing flows via metadata_read or metadata_list (Cirra AI MCP Server)
 5. Query Flow metadata via tooling_api_query for Flow/FlowDefinition;
    flow catalog via soql_query for FlowDefinitionView (see Query Tool Routing)
-6. Describe objects/fields via sobject_describe before flow creation
+6. Discover objects via sobjects_list, then describe fields via sobject_describe, before flow creation
+7. Verify the deployed version (tooling_api_query on Flow — Create workflow Step 6), then activate on
+   request via metadata_update on FlowDefinition (Step 7)
 ```
 
-**Scoring**: 110 points across 6 categories. Minimum 88 (80%) for deployment. Trivial flows (single-step automations, test/throwaway flows) are exempt from the minimum threshold — score them for informational purposes but do not block deployment. Guardrail anti-pattern checks (DML in loops, missing fault paths) still apply regardless of complexity.
+**Scoring**: 110 points across 6 categories. CRITICAL/HIGH issues block; a score below 88 (80%) is a hard stop unless the user explicitly accepts it. Trivial flows (single-step automations, test/throwaway flows) are exempt from the minimum threshold — score them for informational purposes but do not block deployment. Guardrail anti-pattern checks (DML in loops, missing fault paths) still apply regardless of complexity.
 
 ---
 
@@ -329,7 +416,8 @@ metadata_read(
 
 This skill supports four execution modes — see
 `references/execution-modes.md` for detection logic and full details,
-and `references/mcp-pagination.md` for handling large MCP responses.
+`references/mcp-pagination.md` for handling large MCP responses, and
+`../../shared/references/cirra-mcp-tools.md` for the exact Cirra MCP tool signatures.
 
 All Flow operations go through MCP tools regardless of mode. The mode
 determines whether local tooling (filesystem, code execution) is
@@ -344,6 +432,13 @@ available for post-processing and how large query results are retrieved.
 3. **Cirra AI Integration**: Deploy via metadata_create, retrieve via metadata_read/metadata_list
 4. **Testing Guidance**: Provide type-specific testing checklists and verification steps
 
+**When the metadata contract is unpublished, the UI is the faster tool.** The API is the
+right tool for schema, Apex, bulk flow structure and repeatable edits. It is the wrong tool
+for a first encounter with a screen component whose contract Salesforce does not document.
+In that situation, ask the user for two minutes in Flow Builder, read the result back, and
+then continue via the API with a shape you can trust. Do not let the cost already sunk into
+an API approach carry you past that decision.
+
 ---
 
 ## ⚠️ CRITICAL: Cirra AI MCP Server Setup
@@ -354,7 +449,7 @@ available for post-processing and how large query results are retrieved.
 cirra_ai_init()
 ```
 
-Call with no parameters — uses the default org. If a default is configured, confirm with the user before proceeding. If no default is configured, ask for the Salesforce user/alias.
+Call with no parameters — uses the default org. If a default is configured, confirm with the user before proceeding. If no default is configured, ask for the Salesforce user/alias. Pass `sf_user="<username>"` (with `cirra_ai_team` if needed) only when switching to a different connection mid-session.
 
 This initializes your Salesforce org connection. It must be called once per session before using any of these Cirra AI tools:
 
@@ -362,7 +457,7 @@ This initializes your Salesforce org connection. It must be called once per sess
 - `metadata_read` (retrieve flows)
 - `metadata_list` (list existing flows)
 - `tooling_api_query` (query Flow / FlowDefinition — Tooling API objects only)
-- `sobject_describe` (verify objects/fields)
+- `sobjects_list` (confirm an object exists) and `sobject_describe` (verify its fields)
 - `soql_query` (query org data, plus FlowDefinitionView / FlowInterview — standard objects)
 
 ---
@@ -400,11 +495,11 @@ See `references/orchestration.md` for extended orchestration patterns including 
 For simple, self-contained flows (single record update, basic field mapping, straightforward screen flow), bypass the detailed requirements/design elaboration and full scoring while still performing initialization and mandatory guardrails, then generate + deploy:
 
 1. Call `cirra_ai_init()` (always required)
-2. Use `sobject_describe` to verify the target object/fields exist
+2. Use `sobjects_list` to confirm the target object exists, then `sobject_describe` to verify its fields
 3. Generate the flow metadata as JSON
 4. Run guardrail checks (anti-patterns only — skip full 110-point scoring)
 5. Deploy via `metadata_create`
-6. Verify deployment
+6. Verify the deployed version with the `tooling_api_query` on `Flow` from Create workflow Step 6; activate only on request (Step 7)
 
 **Use the fast path when**: the request is explicit, the flow is a single straightforward automation, and there are no ambiguous requirements.
 
@@ -429,7 +524,7 @@ If the request is underspecified, ask concise follow-up questions to gather:
 **Then**:
 
 1. **Initialize**: Call `cirra_ai_init()` with no parameters. If a default org is configured, confirm with the user. If no default, ask for the Salesforce user/alias before proceeding.
-2. Use `sobject_describe` to verify object/field existence before referencing
+2. Use `sobjects_list` to confirm the object exists, then `sobject_describe` to verify its fields before referencing them
 3. Use `metadata_list` to check existing flows: `metadata_list(type="Flow")`
 4. Offer reusable subflows: Sub_LogError, Sub_SendEmailAlert, Sub_ValidateRecord, Sub_UpdateRelatedRecords, Sub_QueryRecordsWithRetry → See `references/subflow-library.md`
 5. If complex automation: Reference `references/governance-checklist.md`
@@ -481,6 +576,8 @@ Covers XML-to-JSON translation, property placement rules, start patterns for all
 
 **Format**: `[Prefix]_Object_Action` using PascalCase (e.g., `Auto_Lead_Priority_Assignment`)
 
+> These prefixes apply to the **Flow API name** (`fullName`) and are what `naming_validator.py` checks. They are a separate namespace from element names inside a flow: a screen flow named `Screen_Case_Intake` can contain a screen element named `Screen_Welcome` — see Lesson 5 for element and variable prefixes (`var_`, `col_`, `rec_`, `inp_`, `out_`).
+
 **Screen Flow Button Config** (CRITICAL):
 
 | Screen | allowBack | allowFinish | Result              |
@@ -490,6 +587,11 @@ Covers XML-to-JSON translation, property placement rules, start patterns for all
 | Last   | true      | true        | "Finish"            |
 
 Rule: `allowFinish="true"` required on all screens. Connector present → "Next", absent → "Finish".
+
+**`allowFinish` is the forward button** (Next/Finish), not "this is a terminal screen". Setting
+`allowFinish: false` on an intermediate screen removes the only way forward and the screen
+appears to hang with no error. The validator message _"You can set either allowFinish or
+allowBack to false, but not both"_ is the tell — keep `allowFinish: true` on every screen.
 
 **Orchestration**: For complex flows (multiple objects/steps), suggest Parent-Child or Sequential pattern.
 
@@ -511,7 +613,7 @@ Rule: `allowFinish="true"` required on all screens. Connector present → "Next"
 **Generate flow metadata**:
 Construct the complete Flow metadata as a JSON object with:
 
-- API Version: 65.0
+- API Version: 67.0
 - Proper alphabetical property ordering
 - All required metadata fields (`label`, `processType`, `status`, etc.)
 
@@ -550,7 +652,9 @@ in the target org. Flows referencing missing fields will deploy but become
 `InvalidDraft` and cannot be activated.
 
 ```python
-# Check if custom field exists before deploying flow that references it
+# Confirm the object exists (custom objects especially) ...
+sobjects_list()
+# ... then check the fields the flow references
 sobject_describe(sObject="Lead")
 # Verify TEST_Priority__c (or any custom field) appears in the field list
 # If missing: create the field FIRST via sobject_field_create, then deploy the flow
@@ -559,8 +663,8 @@ sobject_describe(sObject="Lead")
 **Deploy via Cirra AI**:
 
 ```python
-# Initialize connection (ONCE per session)
-cirra_ai_init(sf_user="your-username")
+# Initialize connection (ONCE per session, no parameters — pass sf_user= only to switch connections)
+cirra_ai_init()
 
 # Create/deploy Flow — pass a JSON object, NOT XML
 metadata_create(
@@ -568,7 +672,7 @@ metadata_create(
     metadata=[{
         "fullName": "Auto_Lead_Assignment",
         "label": "Auto Lead Assignment",
-        "apiVersion": 65,
+        "apiVersion": 67,
         "description": "Assigns new leads to the appropriate queue based on region",
         "environments": ["Default"],
         "processMetadataValues": [
@@ -627,12 +731,13 @@ tooling_api_query(
 
 **Validation (STRICT MODE)**:
 
-- **BLOCK**: Invalid structure, missing required fields (apiVersion/label/processType/status), API <65.0, broken refs, DML in loops
+- **BLOCK**: Invalid structure, missing required fields (apiVersion/label/processType/status), broken refs, DML in loops
 - **WARN**: Property ordering, deprecated properties, non-zero coords, missing fault paths, unused vars, naming violations
+- **ADVISORY** (score only, non-blocking): API version below current (<67.0, −5 points) — older flows are still accepted
 
 **New v2.0.0 Validations**:
 
-- `storeOutputAutomatically` detection (data leak prevention)
+- `storeOutputAutomatically=true` flagged **only in system-mode flows** (the default `true` is fine in user mode — see _recordLookups Best Practices_)
 - Same-object query anti-pattern (recommends $Record usage)
 - Complex formula in loops warning
 - Missing filters on Get Records
@@ -651,7 +756,7 @@ Score: 92/110 ⭐⭐⭐⭐ Very Good
 └─ Security: 15/15 (100%)
 ```
 
-**Strict Mode**: If ANY errors/warnings → Block with options: (1) Apply auto-fixes, (2) Show manual fixes, (3) Generate corrected version. **DO NOT PROCEED** until 100% clean.
+**Deploy gate** (the one rule, applied everywhere in this skill): CRITICAL/HIGH issues block deployment — offer (1) apply auto-fixes, (2) show manual fixes, (3) generate a corrected version, and do not deploy until they are resolved. A score below 88/110 (80%) is a hard stop unless the user explicitly accepts the lower score after you state why. MEDIUM/LOW warnings and advisories never block, but list them in the report.
 
 ### ⛔ GENERATION GUARDRAILS (MANDATORY)
 
@@ -663,21 +768,70 @@ If ANY of these patterns would be generated, **STOP and ask the user**:
 > A) Refactor to use [correct pattern]
 > B) Proceed anyway (not recommended)"
 
-| Anti-Pattern                                                            | Impact                                                                                                                                                                                                                                   | Correct Pattern                                                                                                                     |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| After-Save updating same object without entry conditions                | **Infinite loop** (critical)                                                                                                                                                                                                             | MUST add entry conditions: "Only when [field] is changed"                                                                           |
-| Get Records inside Loop                                                 | Governor limit failure (100 SOQL)                                                                                                                                                                                                        | Query BEFORE loop, use collection variable                                                                                          |
-| Create/Update/Delete Records inside Loop                                | Governor limit failure (150 DML)                                                                                                                                                                                                         | Collect in loop → single DML after loop                                                                                             |
-| Apex Action inside Loop                                                 | Callout limits                                                                                                                                                                                                                           | Pass collection to single Apex invocation                                                                                           |
-| Fallible element in `RecordAfterSave` flow without `faultConnector`     | **Blocks the originating save** (`CANNOT_EXECUTE_FLOW_TRIGGER`). Applies to `recordCreates`, `recordUpdates`, `recordDeletes`, `recordLookups`, and `actionCalls` (incl. `emailSimple`, callouts, platform events, custom notifications) | Add `faultConnector` to every fallible element. If save-gating is intentional, use `RecordBeforeSave` and document in `description` |
-| Get Records without null check                                          | NullPointerException                                                                                                                                                                                                                     | Add Decision: "Records Found?" after query                                                                                          |
-| `storeOutputAutomatically=true` in system-mode flow with sensitive data | Security risk (retrieves ALL fields)                                                                                                                                                                                                     | Use explicit field selection only when flow runs in system mode AND queries objects with sensitive fields (SSN, credit card, etc.)  |
-| Query same object as trigger in Record-Triggered                        | Wasted SOQL                                                                                                                                                                                                                              | Use `{!$Record.FieldName}` directly                                                                                                 |
-| Get Records for data available via `$Record` lookup                     | Wasted SOQL                                                                                                                                                                                                                              | Use `{!$Record.Lookup__r.Field}` — traversal works up to 5 levels                                                                   |
-| Hardcoded Salesforce ID                                                 | Deployment failure across orgs                                                                                                                                                                                                           | Use input variable or Custom Label                                                                                                  |
-| Get Records without filters                                             | Too many records returned                                                                                                                                                                                                                | Always include WHERE conditions                                                                                                     |
+| Anti-Pattern                                                                                                                                                                                               | Impact                                                                                                                                                                                                                                                | Correct Pattern                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| After-Save updating same object without entry conditions                                                                                                                                                   | **Infinite loop** (critical)                                                                                                                                                                                                                          | MUST add entry conditions: "Only when [field] is changed"                                                                                                                                                                                    |
+| Get Records inside Loop                                                                                                                                                                                    | Governor limit failure (100 SOQL)                                                                                                                                                                                                                     | Query BEFORE loop, use collection variable                                                                                                                                                                                                   |
+| Create/Update/Delete Records inside Loop                                                                                                                                                                   | Governor limit failure (150 DML)                                                                                                                                                                                                                      | Collect in loop → single DML after loop                                                                                                                                                                                                      |
+| Apex Action inside Loop                                                                                                                                                                                    | Callout limits                                                                                                                                                                                                                                        | Pass collection to single Apex invocation                                                                                                                                                                                                    |
+| Fallible element in `RecordAfterSave` flow without `faultConnector`                                                                                                                                        | **Blocks the originating save** (`CANNOT_EXECUTE_FLOW_TRIGGER`). Applies to `recordCreates`, `recordUpdates`, `recordDeletes`, `recordLookups`, and `actionCalls` (incl. `emailSimple`, callouts, platform events, custom notifications)              | Add `faultConnector` to every fallible element. If save-gating is intentional, use `RecordBeforeSave` and document in `description`                                                                                                          |
+| Get Records without null check                                                                                                                                                                             | NullPointerException                                                                                                                                                                                                                                  | Add Decision: "Records Found?" after query                                                                                                                                                                                                   |
+| `storeOutputAutomatically=true` in system-mode flow with sensitive data                                                                                                                                    | Security risk (system mode fetches ALL fields regardless of FLS)                                                                                                                                                                                      | Keep the default `true` in user-mode flows. Set `false` with explicit `queriedFields` only when the flow runs in system mode AND queries objects with sensitive fields (SSN, credit card, etc.)                                              |
+| Query same object as trigger in Record-Triggered                                                                                                                                                           | Wasted SOQL                                                                                                                                                                                                                                           | Use `{!$Record.FieldName}` directly                                                                                                                                                                                                          |
+| Get Records for data available via `$Record` lookup                                                                                                                                                        | Wasted SOQL                                                                                                                                                                                                                                           | Use `{!$Record.Lookup__r.Field}` — traversal works up to 5 levels                                                                                                                                                                            |
+| Hardcoded Salesforce ID                                                                                                                                                                                    | Deployment failure across orgs                                                                                                                                                                                                                        | Use input variable or Custom Label                                                                                                                                                                                                           |
+| Get Records without filters                                                                                                                                                                                | Too many records returned                                                                                                                                                                                                                             | Always include WHERE conditions                                                                                                                                                                                                              |
+| Authoring a screen field with `fieldType: ComponentInstance` / `ComponentChoice`, or referencing a component's output as `[Component].[attr]`, **without having read that exact shape back from this org** | Deploy fails with `FIELD_INTEGRITY_EXCEPTION: The element has an invalid reference to "[x]"`, which does **not** name the offending element. The metadata contract for standard components is not published, so the value cannot be derived from docs | Obtain the shape from a flow version where Flow Builder placed the component (see "Standard screen components" workflow below). Never infer `extensionName`, `fieldType` or output attribute names from training data or from a Help article |
 
 **DO NOT generate anti-patterns even if explicitly requested.** Ask user to confirm the exception with documented justification.
+
+### 🧩 Standard screen components: get the shape, don't guess it
+
+Standard Flow screen components (Choice Lookup, Lookup, Data Table, Address, File Upload,
+Record Picker, Section, and any `lightning__FlowScreen` LWC) have a metadata contract that
+Salesforce **does not publish**. The Metadata API reference documents only the generic
+envelope. Help articles document behaviour, not metadata.
+
+You cannot derive `extensionName`, `fieldType`, input parameter names, or output attribute
+names from documentation or from memory. Get them from the org.
+
+**Order of preference:**
+
+1. **Search the org for an existing instance.** Cheapest and authoritative.
+   ```
+   soql_query FlowDefinitionView → candidate flows
+   metadata_read Flow '[FlowName]-[version]' → grep for extensionName
+   ```
+2. **Have the user place the component once in Flow Builder**, save as a new _Draft_
+   (do not activate), then `metadata_read` that version. Roughly two minutes of the
+   user's time and it settles input names, output names, `fieldType` and defaults at once.
+3. **Only if neither is possible**, build a probe flow — subject to the rule below.
+
+**Probe flows must be wired, not orphaned.** Salesforce validates references far more
+loosely on elements that are unreachable or that reference a component by a name it can
+resolve. A probe that declares a component and references an invented sub-attribute of it
+**can pass validation and still be wrong**. A probe only counts as evidence when:
+
+- the component name in the probe is **identical** to the one you will use, and
+- the referencing element is **connected on the executed path**, not orphaned, and
+- the probe exercises **every** place the reference will appear (assignment, Get Records
+  filter, decision condition, formula) — these validate differently.
+
+If those conditions are not all met, treat the probe as unproven and fall back to option 1
+or 2.
+
+**Known-good shapes** (confirmed against Summer '26; still re-verify per org, because
+component versions differ):
+
+| Component     | `fieldType`       | `extensionName`            | Output reference                                                                |
+| ------------- | ----------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| Choice Lookup | `ComponentChoice` | `flowruntime:choiceLookup` | `[Name].selectedChoiceValues` (values) / `[Name].selectedChoiceLabels` (labels) |
+
+Bind Choice Lookup to a choice set via `choiceReferences`; set
+`storeOutputAutomatically: true`; it takes no `inputParameters`. Its output is **not** a
+plain string, so it cannot be referenced as `{![Name]}` the way a `RadioButtons` field can.
+
+Add a row to this table whenever you confirm another component's shape from an org.
 
 ### Phase 4: Deployment & Integration (via Cirra AI MCP)
 
@@ -700,7 +854,7 @@ metadata_create(
     metadata=[{
         "fullName": "Auto_Lead_Assignment",
         "label": "Auto Lead Assignment",
-        "apiVersion": 65,
+        "apiVersion": 67,
         "processType": "AutoLaunchedFlow",
         "status": "Draft",
         # ... full flow structure as JSON properties
@@ -823,8 +977,14 @@ fix it before activation.
 6. **Which category is this flow?** Side-effect or save-gating? Is the
    `description` clear about the intent so the next maintainer knows?
 
+7. **Reference-shape check.** For every element referencing a screen component output
+   (`[Component].[attribute]`), state where that exact shape came from: an org read-back, or a
+   wired probe meeting all three conditions in "Standard screen components" above. If the
+   answer is "it looked right" or "the docs implied it", stop and go get it. An unnamed
+   `FIELD_INTEGRITY_EXCEPTION` on a large flow costs far more than one `metadata_read`.
+
 This checklist takes 60 seconds and catches the failure modes the validator
-can't see (intent, idempotency design, downstream cascading).
+can't see (intent, idempotency design, downstream cascading, unpublished component contracts).
 
 ### Phase 5: Testing & Documentation
 
@@ -832,7 +992,9 @@ can't see (intent, idempotency design, downstream cascading).
 
 Quick reference:
 
-- **Screen**: Setup → Flows → Run, test all paths/profiles
+- **Screen**: Setup → Flows → Run, test all paths/profiles. **Screen flows cannot be verified
+  through the API** — component and Apex tests prove the parts, not the path. Do not report a
+  screen flow as "verified" on the strength of API checks alone.
 - **Record-Triggered**: Create record, verify Debug Logs, **bulk test 200+ records**
 - **Autolaunched**: Apex test class, edge cases, bulkification
 - **Scheduled**: Verify schedule, manual Run first, monitor logs
@@ -850,7 +1012,7 @@ Quick reference:
 
 ```
 ✓ Flow Creation & Deployment Complete: [FlowName]
-  Type: [type] | API: 65.0 | Status: [Draft/Active]
+  Type: [type] | API: 67.0 | Status: [Draft/Active]
   Deployed via: Cirra AI MCP Server (metadata_create)
   Validation: PASSED (Score: XX/110)
   Org: [target-org-username]
@@ -947,17 +1109,17 @@ Compound fields — the person **`Name`** (on Contact and Lead), **Address** fie
 
 ### recordLookups Best Practices
 
-| Element                            | Recommendation                          | Why                                                                                                                                                    |
-| ---------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getFirstRecordOnly`               | Set to `true` for single-record queries | Avoids collection overhead                                                                                                                             |
-| `storeOutputAutomatically`         | Set to `true` (default)                 | Simpler, modern approach — auto-stores all fields. Only set to `false` with explicit field selection when handling sensitive data in system-mode flows |
-| `assignNullValuesIfNoRecordsFound` | Set to `false`                          | Preserves previous variable value                                                                                                                      |
-| `faultConnector`                   | Always include                          | Handle query failures gracefully                                                                                                                       |
-| `filterLogic`                      | Use `and` for multiple filters          | Clear filter behavior                                                                                                                                  |
+| Element                            | Recommendation                          | Why                                                                                                                                                                                                                                |
+| ---------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getFirstRecordOnly`               | Set to `true` for single-record queries | Avoids collection overhead                                                                                                                                                                                                         |
+| `storeOutputAutomatically`         | Keep `true` (default)                   | Simpler, modern approach — auto-stores the record. Set `false` with explicit `queriedFields` only when the flow runs in system mode AND the object carries sensitive fields (the validator flags `true` only in system-mode flows) |
+| `assignNullValuesIfNoRecordsFound` | Set to `false`                          | Preserves previous variable value                                                                                                                                                                                                  |
+| `faultConnector`                   | Always include                          | Handle query failures gracefully                                                                                                                                                                                                   |
+| `filterLogic`                      | Use `and` for multiple filters          | Clear filter behavior                                                                                                                                                                                                              |
 
 ### Critical Requirements
 
-- **API 65.0**: Latest features
+- **API 67.0**: Latest features
 - **No DML in Loops**: Collect in loop → DML after loop (causes bulk failures otherwise)
 - **Bulkify**: For RELATED records only - platform handles triggered record batching
 - **Fault Paths**: All DML must have fault connectors
@@ -1012,7 +1174,7 @@ screens → start → status → subflows → textTemplates → variables → wa
 
 ### Design & Security
 
-- **Variable Names (v2.0.0)**: Use prefixes for clarity:
+- **Variable Names (v2.0.0)**: Use these lowercase prefixes (enforced by `naming_validator.py`; `Var_` / `varAccount` style is flagged):
   - `var_` Regular variables (e.g., `var_AccountName`)
   - `col_` Collections (e.g., `col_ContactIds`)
   - `rec_` Record variables (e.g., `rec_Account`)
@@ -1041,15 +1203,17 @@ screens → start → status → subflows → textTemplates → variables → wa
 
 ### Error → Solution Quick Reference
 
-| Error Message                                       | Solution                                                                     |
-| --------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Duplicate developer name: X`                       | Screen field already created this reference — don't add a separate variable  |
-| `Can't use object field with sObjectInputReference` | Remove `object` property when using `inputReference`                         |
-| `isCollection invalid in FlowConstant`              | Use Decision + Variable counter instead of a constant collection             |
-| `Invalid element reference X not found`             | Check all element names are unique and connectors point to existing elements |
-| Flow won't open in Flow Builder                     | Add all empty element type arrays to flow metadata                           |
-| Silent failure on `metadata_update`                 | Read current state first with `metadata_read`; build iteratively             |
-| Required field missing                              | Add `processMetadataValues: []` to every element                             |
+| Error Message                                                        | Solution                                                                                                                                   |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Duplicate developer name: X`                                        | Screen field already created this reference — don't add a separate variable                                                                |
+| `Can't use object field with sObjectInputReference`                  | Remove `object` property when using `inputReference`                                                                                       |
+| `isCollection invalid in FlowConstant`                               | Use Decision + Variable counter instead of a constant collection                                                                           |
+| `Invalid element reference X not found`                              | Check all element names are unique and connectors point to existing elements                                                               |
+| `FIELD_INTEGRITY_EXCEPTION: The element has an invalid reference`    | Screen-component output shape is wrong or unpublished — `metadata_read` a Builder-placed instance; do not guess `[Component].[attr]`       |
+| `SETTING_FIELD_MAKES_OTHER_FIELD_UNSUPPORTED` on `dynamicChoiceSets` | Strip empty `object`/`displayField` from picklist choice sets; do not redeploy a raw Cirra read-back or use JSON Patch on choice-set flows |
+| Flow won't open in Flow Builder                                      | Add all empty element type arrays to flow metadata                                                                                         |
+| Silent failure on `metadata_update`                                  | Read current state first with `metadata_read`; author a fresh full-object payload (do not redeploy the raw read-back)                      |
+| Required field missing                                               | Add `processMetadataValues: []` to every element                                                                                           |
 
 **Metadata Gotchas**: See `references/xml-gotchas.md`
 
@@ -1078,40 +1242,71 @@ When creating records from a collection using `inputReference`, do **NOT** inclu
 
 ```json
 // WRONG:
-{ "name": "Create_All", "object": "Account", "inputReference": "Var_Col" }
+{ "name": "Create_All", "object": "Account", "inputReference": "col_Accounts" }
 
 // CORRECT: objectType goes on the variable, not the create element
-{ "variables": [{ "name": "Var_Col", "dataType": "SObject",
+{ "variables": [{ "name": "col_Accounts", "dataType": "SObject",
     "objectType": "Account", "isCollection": true }],
-  "recordCreates": [{ "name": "Create_All", "inputReference": "Var_Col" }] }
+  "recordCreates": [{ "name": "Create_All", "inputReference": "col_Accounts" }] }
 ```
 
 ### Lesson 3: Constants Cannot Be Collections
 
 Flow constants cannot be collections or SObjects. Use a Decision + Counter Variable instead.
 
-### Lesson 4: Read Current State Before Complex Updates
+### Lesson 4: Read Current State Before Complex Updates — but do not redeploy a read-back
 
-**ALWAYS** call `metadata_read` immediately before `metadata_update` for complex changes. Salesforce replaces the entire flow version on update — working with stale metadata will overwrite recent changes.
+**ALWAYS** call `metadata_read` immediately before a complex update so you know what is live.
+Salesforce replaces the entire flow version on a full-object update — working from memory
+will overwrite recent changes.
 
-1. Call `metadata_read` to get current state
+**Read-back is not round-trip safe.** A Cirra/Metadata fetch:
+
+- injects empty strings into absent fields (notably `object: ""` / `displayField: ""` on
+  picklist `dynamicChoiceSets` — Salesforce then rejects with
+  `SETTING_FIELD_MAKES_OTHER_FIELD_UNSUPPORTED`),
+- alphabetises array elements (so numeric JSON Patch indices derived from your own payload
+  are wrong),
+- drops `getFirstRecordOnly` from some `recordLookups`, and
+- coerces scalar types.
+
+Treat a read-back as **evidence of shape**, not as a deployable payload.
+
+1. Call `metadata_read` to learn current state and component shapes
 2. Analyze current elements and dependencies
-3. Modify the retrieved metadata
-4. Call `metadata_update` with complete state
+3. Author a **fresh** full-object payload (never paste the raw read-back into the deploy)
+4. Call `metadata_update` with `metadata=[...]` (full object), not `patch`
+
+### Lesson 4.5: JSON Patch mode is unsafe on flows with choice sets
+
+`metadata_update` with `patch` fetches the current object server-side. That fetch carries the
+same empty-field injection as a client `metadata_read`. Patching a flow that has picklist or
+Apex-backed `dynamicChoiceSets` then fails (`SETTING_FIELD_MAKES_OTHER_FIELD_UNSUPPORTED`, or
+opaque `.value` reference errors on collection choice sets).
+
+**Use full-object `metadata` mode, authored fresh — never `patch` on flows that contain
+choice sets.** Prefer `page_layout_update` / `permission_set_update` for surgical JSON Patch
+elsewhere; do not treat Flow the same way.
+
+### Lesson 4.6: Full-object upsert overwrites an existing Draft in place
+
+A full-object Flow upsert only creates a **new** version when the current latest is Active.
+If the latest is already Draft, the deploy overwrites that Draft in place. Always re-query
+`Flow.VersionNumber` / `Status` after deploying — do not assume a new version number.
 
 ### Lesson 5: All Element Names Must Be Globally Unique
 
-Every element name in a Flow must be unique across **ALL** element types. Use prefixes to enforce this:
+Every element name in a Flow must be unique across **ALL** element types. Use prefixes to enforce this (element names are a separate namespace from the Flow API name prefixes in Phase 2 — `Screen_` there names a screen _flow_, here it names a screen _element_):
 
-| Element Type  | Naming Convention | Example             |
-| ------------- | ----------------- | ------------------- |
-| Variables     | `Var_*`           | `Var_Account_Id`    |
-| Formulas      | `Formula_*`       | `Formula_Full_Name` |
-| Screens       | `Screen_*`        | `Screen_Welcome`    |
-| Decisions     | `Decision_*`      | `Decision_Route`    |
-| Assignments   | `Assign_*`        | `Assign_Defaults`   |
-| Choices       | `Choice_*`        | `Choice_Option_A`   |
-| Screen Fields | Descriptive       | `Account_Name`      |
+| Element Type  | Naming Convention                                                         | Example                                                         |
+| ------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Variables     | `var_*` / `col_*` / `rec_*` / `inp_*` / `out_*` (see _Design & Security_) | `var_Account_Id`, `col_Contacts`, `rec_Account`, `inp_RecordId` |
+| Formulas      | `Formula_*`                                                               | `Formula_Full_Name`                                             |
+| Screens       | `Screen_*` (screen element inside a flow)                                 | `Screen_Welcome`                                                |
+| Decisions     | `Decision_*`                                                              | `Decision_Route`                                                |
+| Assignments   | `Assign_*`                                                                | `Assign_Defaults`                                               |
+| Choices       | `Choice_*`                                                                | `Choice_Option_A`                                               |
+| Screen Fields | Descriptive                                                               | `Account_Name`                                                  |
 
 ### Lesson 6: Build Flows Iteratively, Not All At Once
 
@@ -1126,7 +1321,7 @@ Every element name in a Flow must be unique across **ALL** element types. Use pr
 
 Never create records one-by-one in a loop. Build a collection, then execute a single DML operation:
 
-1. **Build_Record** — Assign field values to `Var_Current_Record` (single SObject variable)
+1. **Build_Record** — Assign field values to `rec_Current_Record` (single SObject variable)
 2. **Add_To_Collection** — Use operator `Add` to append to the collection variable
 3. **After loop exits** — Single `recordCreates` with `inputReference` pointing to the collection
 
@@ -1206,7 +1401,7 @@ Always start with this complete template — include **ALL** empty arrays:
 {
   "fullName": "PLACEHOLDER",
   "label": "PLACEHOLDER",
-  "apiVersion": 65,
+  "apiVersion": 67,
   "processType": "Flow",
   "status": "Draft",
   "interviewLabel": "PLACEHOLDER {!$Flow.CurrentDateTime}",
@@ -1239,17 +1434,17 @@ Always start with this complete template — include **ALL** empty arrays:
 
 ### Flow Element Types Reference
 
-| Element Type   | Purpose               | Key Notes                                                                    |
-| -------------- | --------------------- | ---------------------------------------------------------------------------- |
-| Start          | Entry point           | Contains connector to first element; record-triggered adds filters/object    |
-| Variables      | Store values          | Counter vars: `dataType` Number, `scale` 0. Collections: `isCollection` true |
-| Screens        | User interface        | Fields auto-create element references — do NOT create duplicate variables    |
-| Decisions      | Branching logic       | Must always include `defaultConnector`                                       |
-| Record Lookups | Query Salesforce data | Use `storeOutputAutomatically: false` for security                           |
-| Record Creates | Insert new records    | Use `inputReference` for collections — never combine with `object` field     |
-| Assignments    | Set variable values   | Operators: `Assign`, `Add`, `AssignCount`                                    |
-| Loops          | Iterate collections   | Auto-creates `currentItem_{LoopName}` variable                               |
-| Formulas       | Computed values       | Use `{!VarName}` syntax to reference other elements                          |
+| Element Type   | Purpose               | Key Notes                                                                                                        |
+| -------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Start          | Entry point           | Contains connector to first element; record-triggered adds filters/object                                        |
+| Variables      | Store values          | Counter vars: `dataType` Number, `scale` 0. Collections: `isCollection` true                                     |
+| Screens        | User interface        | Fields auto-create element references — do NOT create duplicate variables                                        |
+| Decisions      | Branching logic       | Must always include `defaultConnector`                                                                           |
+| Record Lookups | Query Salesforce data | Keep `storeOutputAutomatically: true`; `false` + `queriedFields` only in system-mode flows with sensitive fields |
+| Record Creates | Insert new records    | Use `inputReference` for collections — never combine with `object` field                                         |
+| Assignments    | Set variable values   | Operators: `Assign`, `Add`, `AssignCount`                                                                        |
+| Loops          | Iterate collections   | Auto-creates `currentItem_{LoopName}` variable                                                                   |
+| Formulas       | Computed values       | Use `{!VarName}` syntax to reference other elements                                                              |
 
 ## Edge Cases
 
@@ -1292,8 +1487,8 @@ tool fails outright:
   `FlowDefinition` fails with `entity type Flow does not support search`,
   and `FlowDefinitionView` is not searchable either. To find a flow by
   name, use SOQL with `LIKE`:
-  - `soql_query`: `SELECT DurableId, ApiName, Label FROM FlowDefinitionView WHERE ApiName LIKE '%Lead%' OR Label LIKE '%Lead%'`
-  - or `tooling_api_query`: `SELECT Id, DeveloperName FROM FlowDefinition WHERE DeveloperName LIKE '%Lead%'`
+  - `soql_query(sObject="FlowDefinitionView", fields=["DurableId", "ApiName", "Label"], whereClause="ApiName LIKE '%Lead%' OR Label LIKE '%Lead%'")`
+  - or `tooling_api_query(sObject="FlowDefinition", fields=["Id", "DeveloperName"], whereClause="DeveloperName LIKE '%Lead%'")`
 
 **FlowDefinitionView columns** — it has **no `DeveloperName` and no `Status`**
 (use `ApiName` for the name and `IsActive` for active state). Available
@@ -1311,18 +1506,47 @@ Note: on this object `LastModifiedBy` is a plain **text** field (the user's
 display name), not a relationship — selecting it directly is valid here, and
 there is no `LastModifiedById` column.
 
+**FlowDefinitionView supports no aggregates.** Every aggregate function fails
+on every column — `COUNT(Id)`, `COUNT(DurableId)` and `COUNT(ApiName)` all
+return the same error (verified against a live org):
+
+```
+MALFORMED_QUERY: field <name> does not support aggregate operator COUNT
+```
+
+It is a restricted read-only view
+(`sobject_describe` reports `retrieveable: false`, `replicateable: false`,
+`searchable: false`), not an aggregatable table, so `GROUP BY` roll-ups such as
+"how many flows per ProcessType" cannot be pushed to the server here. Instead:
+
+- select the plain rows and tally them client-side —
+  `soql_query(sObject="FlowDefinitionView", fields=["ProcessType"], whereClause="ProcessType != null", limit=2000)`,
+  then count per value. Raise the limit or page through the artifact link for
+  large orgs.
+- or aggregate over the Tooling API objects (`FlowDefinition`, `Flow`) via
+  `tooling_api_query`, which does support `COUNT(Id)`. Note the different
+  grain: `FlowDefinition` is one row per flow but carries no `ProcessType`,
+  while `Flow` is one row **per version**, so a `COUNT` over it counts versions
+  unless you filter (e.g. `Status = 'Active'`).
+
 Flow catalog query (summary info about flows, e.g. finding Process Builder
 processes to migrate):
 
 ```
-soql_query(query="SELECT DurableId, ApiName, Label, Description, ProcessType, TriggerType, IsActive, LastModifiedDate, LastModifiedBy FROM FlowDefinitionView WHERE ProcessType = 'Workflow'")
+soql_query(
+  sObject="FlowDefinitionView",
+  fields=["DurableId", "ApiName", "Label", "Description", "ProcessType", "TriggerType", "IsActive", "LastModifiedDate", "LastModifiedBy"],
+  whereClause="ProcessType = 'Workflow'"
+)
 ```
 
 ### List all flows (with active and latest version info)
 
 ```
-tooling_api_query(sObject="FlowDefinition", fields=["Id","DeveloperName","NamespacePrefix","MasterLabel","Description","ActiveVersionId","ActiveVersion.VersionNumber","LatestVersionId","LatestVersion.VersionNumber","LatestVersion.Status","LatestVersion.MasterLabel","LatestVersion.Description"])
+tooling_api_query(sObject="FlowDefinition", fields=["Id","DeveloperName","NamespacePrefix","MasterLabel","Description","ActiveVersionId","ActiveVersion.VersionNumber","LatestVersionId","LatestVersion.VersionNumber","LatestVersion.Status","LatestVersion.MasterLabel","LatestVersion.Description"], whereClause="Id != null")
 ```
+
+`whereClause` is required — use `Id != null` when you want every row.
 
 ### Retrieve a specific flow version
 
@@ -1337,7 +1561,7 @@ Note: do **not** include `FullName` or `Metadata` in multi-record queries — on
 ### Create a new flow
 
 ```
-metadata_create(type="Flow", metadata=[{"fullName": "Flow_Name", "label": "Flow Name", "apiVersion": 65, "processType": "AutoLaunchedFlow", "status": "Draft", ...}])
+metadata_create(type="Flow", metadata=[{"fullName": "Flow_Name", "label": "Flow Name", "apiVersion": 67, "processType": "AutoLaunchedFlow", "status": "Draft", ...}])
 ```
 
 ### Update a flow (creates a new version)
@@ -1348,6 +1572,8 @@ metadata_create(type="Flow", metadata=[{"fullName": "Flow_Name", "label": "Flow 
    - **`upsert=True` is required when the flow's latest version is Active** — a plain update errors with _"active can't be overwritten."_ Upsert creates a new version instead of overwriting the active one.
    - **Do NOT change the `fullName`** — version numbers are managed automatically
    - In production: deploy as `status: Draft` and ask user to activate manually if you get an error
+4. Verify: `tooling_api_query(sObject="Flow", fields=["Id", "VersionNumber", "Status"], whereClause="Definition.DeveloperName = 'Flow_Name'", orderBy="VersionNumber DESC", limit=1)` — expect `Draft`, not `InvalidDraft`
+5. Activate on request — see _Activate / deactivate a flow version_ below
 
 ### Activate / deactivate a flow version
 
@@ -1367,6 +1593,202 @@ To deactivate all versions: set `activeVersionNumber` to `0`.
 ```
 tooling_api_query(sObject="Flow", fields=["Definition.DeveloperName"], whereClause="Status = 'Active' AND (ProcessType = 'AutolaunchedFlow' OR ProcessType = 'Workflow' OR ProcessType = 'CustomEvent' OR ProcessType = 'InvocableProcess') AND Id NOT IN (SELECT FlowVersionId FROM FlowTestCoverage)")
 ```
+
+### Create a native Flow Test (FlowTest metadata type)
+
+Native **Flow Tests** are declarative tests (the "Create Test" / "View Tests"
+button in Flow Builder) that Salesforce stores as the `FlowTest` metadata type.
+They apply **only to record-triggered flows** (`RecordBeforeSave` /
+`RecordAfterSave`). This is distinct from Apex test coverage of flows (see
+_Check flow test coverage_ above) — a `FlowTest` needs no Apex.
+
+`metadata_create` accepts the `FlowTest` type, and the payload below round-trips
+through `metadata_read` and the `FlowTest` Tooling object. Structure reference:
+[FlowTest metadata docs](https://developer.salesforce.com/docs/atlas.en-us.api_meta.meta/api_meta/meta_flowtest.htm).
+
+A `FlowTest` has exactly two kinds of test point:
+
+- **`Start`** — carries the triggering-record input. `leftValueReference` **must
+  be `$Record`**; `type` is `InputTriggeringRecordInitial` (or
+  `InputTriggeringRecordUpdated` for the "after update" record). The record
+  itself is a **JSON string** in `sobjectValue`. Populate more than just the field
+  the flow branches on — a too-sparse record makes the test `Error` at run time
+  rather than pass or fail (see _Run a native Flow Test_ below).
+- **`Finish`** — carries the assertions evaluated after the flow runs.
+
+```
+metadata_create(type="FlowTest", metadata=[{
+  "fullName": "Test_CR_Priority_High",
+  "label": "CR Priority High",
+  "description": "Priority is set to High when Impact is High.",
+  "flowApiName": "SDO_Change_Request_Set_Priority_Based_on_Impact",
+  "testType": "WithAssertion",
+  "testPoints": [
+    {"elementApiName": "Start", "parameters": [
+      {"leftValueReference": "$Record", "type": "InputTriggeringRecordInitial",
+       "value": {"sobjectValue": "{\"Impact\":\"High\",\"Subject\":\"Router upgrade\"}"}}]},
+    {"elementApiName": "Finish", "assertions": [
+      {"conditions": [
+        {"leftValueReference": "$Record.Priority", "operator": "EqualTo",
+         "rightValue": {"stringValue": "High"}}],
+       "errorMessage": "Priority should be High when Impact is High"}]}
+  ]
+}])
+```
+
+Verify (metadata round-trip, then the Tooling object) and delete:
+
+```
+metadata_read(type="FlowTest", fullNames=["Test_CR_Priority_High"])
+tooling_api_query(sObject="FlowTest", fields=["Id","DeveloperName","MasterLabel","TestType"], whereClause="DeveloperName='Test_CR_Priority_High'")
+metadata_delete(type="FlowTest", fullNames=["Test_CR_Priority_High"])
+```
+
+**Gotchas:**
+
+- **Creation ≠ execution.** `metadata_create` only _creates_ the test; it does
+  **not** run it, so the assertion is not evaluated at create time. A syntactically
+  valid `FlowTest` is created even if its assertion would fail — a wrong assertion
+  surfaces only once you run it. See _Run a native Flow Test and read the result_
+  below.
+- **`metadata_read` returns repeating children as arrays at every arity.**
+  `testPoints`, `parameters`, `assertions` and `conditions` each read back as an
+  array — `parameters: [{…}]` — even when there is only one element, so code that
+  iterates them needs no arity special-casing. Read-back output is redeployable
+  verbatim, so read-modify-write of a **whole** object is safe. Bare-object
+  payloads are still accepted on create, so existing write paths built on the
+  older single-element shape keep working; only read paths and patch-path
+  builders are affected.
+- **An assertion takes exactly one condition.** More than one is rejected at
+  create time with `FLOW_TEST_CONDITION_LIMIT` ("Enter only one condition for each
+  assertion"), so `conditions` is never a multi-element array. To assert several
+  things, add several **assertions** to the `Finish` test point — that is allowed.
+- **`metadata_update` JSON Patch paths must index every repeating level.** The
+  pointer to an assertion's compared value is
+  `/testPoints/1/assertions/0/conditions/0/rightValue/stringValue` — index both
+  `assertions` and `conditions` even when there is only one of each. The rule does
+  not vary with arity, so a generic patch-path builder that always emits an index
+  is correct. A `patch` is applied against a server-side read of the record, so a
+  pointer that omits an index meets an array at a non-numeric segment and fails
+  with `NAME_PATH_NOT_FOUND` rather than writing to the wrong place — the failure
+  is loud, not silent.
+- **The platform injects `isUseMockOutput` on each test point as the string
+  `"false"`** (not a boolean) on read-back.
+- **Tooling field names differ from metadata field names:** `DeveloperName` ↔
+  `fullName`, `MasterLabel` ↔ `label`, `TestType` ↔ `testType`. The `FlowTest`
+  key prefix is `320`.
+- **A batch create fails in one of two ways.** A per-record validation error
+  (`FLOW_EXCEPTION` for a bad flow name or malformed record,
+  `FLOW_TEST_CONDITION_LIMIT` for too many conditions) fails
+  only that record and the rest of the batch still deploys. A schema-level error,
+  such as an invalid `testType` enum, is rejected at the SOAP layer and **the whole
+  batch is discarded**, including valid records. Check `successCount` against the
+  number you sent rather than assuming a partial failure.
+
+### Run a native Flow Test and read the result
+
+Use `run_tests`, which wraps the Tooling API asynchronous test runner. Salesforce
+executes Flow Tests on the **Apex** test infrastructure, so a flow test is addressed
+with a _synthetic_ class name — there is no `ApexClass` record for it. Do not try to
+look one up, and do not try to enqueue a flow test by inserting an
+`ApexTestQueueItem` (that field requires a real Apex class ID and rejects a
+`FlowTest` ID).
+
+- `className` is `FlowTesting.{flowApiName}`. The `FlowTesting.` prefix is
+  required — a bare flow name is rejected with `INVALID_INPUT`.
+- each test method is the **bare** `{flowTestApiName}`. The
+  `{flowApiName}_{flowTestApiName}` form used in the Salesforce docs also
+  resolves; either way, results report back under the bare name in
+  `ApexTestResult.MethodName`.
+
+Both are **API names, not labels**. Flow test support requires API version 65.0 or
+later. Reference:
+[runTestsAsynchronous](https://developer.salesforce.com/docs/atlas.en-us.api_tooling.meta/api_tooling/intro_rest_resources_testing_runner_async.htm).
+
+```
+run_tests(tests=[{
+  "className": "FlowTesting.SDO_Change_Request_Set_Priority_Based_on_Impact",
+  "testMethods": ["Test_CR_Priority_High"]
+}], skipCodeCoverage="true")
+```
+
+The run is **asynchronous**: `run_tests` returns `{"jobId": "707…"}` (an AsyncApexJob
+ID) and you poll for results. Poll by re-issuing the status query — a couple of flow
+tests finish within seconds.
+
+**1. Is the run finished?** `Status` is `Queued`, `Preparing` or `Processing` while
+running, and `Completed`, `Failed` or `Aborted` once finished:
+
+```
+tooling_api_query(sObject="ApexTestRunResult", fields=["Id","AsyncApexJobId","Status","MethodsEnqueued","MethodsCompleted","MethodsFailed"], whereClause="AsyncApexJobId = '{jobId}'")
+```
+
+Use this to tell "finished" from "still running". Take the per-test verdict from
+step 3, not from this roll-up.
+
+**2. Per-test outcome.** `Outcome` is `Pass`, `Fail`, `CompileFail` or `Skip`.
+`Message` is frequently **empty** on a failing flow test — it does not reliably
+carry the assertion's `errorMessage`, so do not surface it as the failure reason:
+
+```
+tooling_api_query(sObject="ApexTestResult", fields=["Id","MethodName","Outcome","Message","StackTrace"], whereClause="AsyncApexJobId = '{jobId}'")
+```
+
+> **`ApexTestResult.Outcome` cannot distinguish a failed assertion from a test
+> that never ran.** Both report `Fail`. A flow test whose triggering record is too
+> sparse to execute is indistinguishable here from one whose assertion evaluated
+> and was false. Always join to `FlowTestResult` (step 3) before reporting a
+> verdict — otherwise a broken test is reported as a failing one, sending the
+> reader to debug an assertion that was never reached.
+
+**3. Flow-specific results.** `FlowTestResult` links the same run back to the
+`FlowTest` record and the flow version that ran, and is the **only** place the
+three outcomes are distinct. `Result` is `Pass`, `Fail` or **`Error`** — `Error`
+means the test could not execute (see the triggering-record note below):
+
+```
+tooling_api_query(sObject="FlowTestResult", fields=["Id","FlowTestId","FlowDefinitionId","FlowVersionNumber","Result","TestStartDateTime","TestEndDateTime"], whereClause="ApexTestResultId != null")
+```
+
+To run **every** flow test in the org rather than named ones, use the org-wide form —
+but read the `category` warning below first:
+
+```
+run_tests(testLevel="RunLocalTests", category=["Flow"], skipCodeCoverage="true")
+```
+
+**Notes:**
+
+- **`Result: Error` means the triggering record is wrong, not the assertion.** Two
+  causes, both surfacing identically:
+  - **Too few fields.** `{"Impact":"High"}` yields `Result: Error`, while
+    `{"Impact":"High","Subject":"…"}` yields `Result: Pass` under the identical
+    assertion. Populate what a real record of that object would carry.
+  - **A field that doesn't exist on the object.** This is **not** validated at
+    create time — the `FlowTest` saves without complaint and fails only when run.
+    If a test reports `Error` rather than `Pass`/`Fail`, check the record before
+    suspecting the assertion.
+- **`category` does not reliably filter the run.** `category=["Flow"]` may enqueue
+  every local Apex test as well. Treat the org-wide form as "run everything", and
+  prefer naming tests explicitly when you only want flow tests.
+- Pass `skipCodeCoverage="true"` for flow tests — coverage collection only slows the
+  run down.
+- `skipCodeCoverage` and `maxFailedTests` are **strings** on this endpoint, not
+  booleans/numbers.
+- **`testCount` in the `run_tests` response counts test _methods_, not classes.**
+  Naming three `testMethods` under one `className` returns `testCount: 3`, the same
+  quantity `ApexTestRunResult.MethodsEnqueued` reports once the run is enqueued. A
+  class listed **without** `testMethods` counts as 1, because its method count is
+  not known until the run finishes.
+- **`maxFailedTests` does apply to flow tests.** Flow failures count against the
+  threshold and abort the run: `maxFailedTests="0"` over two flow tests where the
+  first fails leaves the second unrun, and `ApexTestRunResult` reports
+  `Status: Failed` with `MethodsEnqueued: 2, MethodsCompleted: 1`. An aborted run
+  looks like corrupt counters — check whether you set the threshold before
+  concluding the roll-up is unreliable. Use `maxFailedTests="-1"` to never abort.
+- Runs consume the org's daily async Apex test limit (`DailyAsyncApexTests`).
+- `run_tests` also runs Apex tests — pass a real Apex class name as `className`, or
+  use `testLevel` with `category=["Apex"]`.
 
 ### Find paused or failed flow interviews
 
@@ -1415,7 +1837,7 @@ metadata_create(
     type="Flow",
     metadata=[{
         "fullName": "Case_Category_Change_Alert",
-        "apiVersion": 65,
+        "apiVersion": 67,
         "description": "Sends email when Case Category changes from Billing to Channel. Side-effect flow: email failures are caught via faultConnector so the originating Case save is never blocked.",
         "environments": ["Default"],
         "interviewLabel": "Case Category Change Alert {!$Flow.CurrentDateTime}",
@@ -1504,7 +1926,9 @@ Two correct options — see "Query Tool Routing" under Flow MCP Patterns:
 ```python
 # Option A: flow catalog via the standard object (soql_query, NOT tooling_api_query)
 soql_query(
-    query="SELECT DurableId, ApiName, Label, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE IsActive = true",
+    sObject="FlowDefinitionView",
+    fields=["DurableId", "ApiName", "Label", "ProcessType", "TriggerType", "IsActive"],
+    whereClause="IsActive = true",
     sf_user="prod-username"
 )
 
@@ -1522,17 +1946,19 @@ tooling_api_query(
 
 ## Cross-Skill Integration
 
-| From Skill     | To sf-flow | When                                 |
-| -------------- | ---------- | ------------------------------------ |
-| sf-apex        | → sf-flow  | "Create Flow wrapper for Apex logic" |
-| sf-integration | → sf-flow  | "Create HTTP Callout Flow"           |
+| From Skill      | To sf-flow | When                                                                                            |
+| --------------- | ---------- | ----------------------------------------------------------------------------------------------- |
+| sf-apex         | → sf-flow  | "Create Flow wrapper for Apex logic" (`@InvocableMethod`, incl. Apex that performs the callout) |
+| sf-connect-rest | → sf-flow  | "Create HTTP Callout Flow" once the Named Credential / External Service registration exists     |
 
-| From sf-flow | To Skill      | When                                                |
-| ------------ | ------------- | --------------------------------------------------- |
-| sf-flow      | → sf-metadata | "Describe Invoice\_\_c" (verify fields before flow) |
-| sf-flow      | → sf-data     | "Create 200 test Accounts" (after deploy)           |
+| From sf-flow | To Skill          | When                                                                                  |
+| ------------ | ----------------- | ------------------------------------------------------------------------------------- |
+| sf-flow      | → sf-metadata     | "Describe Invoice\_\_c" (verify fields before flow)                                   |
+| sf-flow      | → sf-apex         | External callout logic is easier in an `@InvocableMethod` than an HTTP Callout action |
+| sf-flow      | → sf-connect-rest | Named Credentials / External Services the callout action depends on                   |
+| sf-flow      | → sf-data         | "Create 200 test Accounts" (after deploy)                                             |
 
-**Deployment**: See Phase 4 above.
+**Deployment**: sf-flow deploys its own flows — `metadata_create` / `metadata_update` (Phase 4 above), then `metadata_update(type="FlowDefinition", ...)` to activate. There is no separate deploy skill.
 
 ---
 
@@ -1693,7 +2119,7 @@ Flow Created  →  Deployed to Org  →  Action Definition Created  →  Agent C
 
 ## Notes
 
-**Dependencies** (optional): sf-metadata, sf-data | **API**: 65.0 | **Mode**: Strict (warnings block) | **MCP Server**: Cirra AI (required)
+**Dependencies** (optional): sf-metadata, sf-data | **API**: 67.0 | **Deploy gate**: CRITICAL/HIGH block; below 88/110 needs explicit user acceptance | **MCP Server**: Cirra AI (required)
 
 **Required Setup**:
 
