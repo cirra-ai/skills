@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -63,6 +64,42 @@ def test_openai_skills_ship_svg_icon_and_openai_yaml(openai_dist: Path):
         assert not (skill_dir / "README.md").exists()
         assert not (skill_dir / "tests").exists()
         assert not (skill_dir / "assets" / "icon-large.png").exists()
+        assert not (skill_dir / "assets" / "icon-small.png").exists()
+
+
+def test_packaged_skills_include_files_the_instructions_name(openai_dist: Path):
+    """Skill bodies tell the model to open these; the zip must contain them."""
+    flow = openai_dist / "skills" / "sf-flow"
+    lwc = openai_dist / "skills" / "sf-lwc"
+    data = openai_dist / "skills" / "sf-data"
+    assert (flow / "assets" / "json-deployment-reference.md").is_file()
+    assert (flow / "assets" / "elements").is_dir()
+    assert (flow / "assets" / "subflows").is_dir()
+    assert (flow / "assets" / "apex-action-template.xml").is_file()
+    assert (lwc / "assets" / "flow-integration-guide.md").is_file()
+    assert (lwc / "assets" / "triangle-pattern.md").is_file()
+    assert (lwc / "assets" / "lwc-best-practices.md").is_file()
+    assert (data / "assets" / "factories").is_dir()
+
+
+def test_validator_rejects_png_icon_under_assets(openai_dist: Path, tmp_path: Path):
+    clone = tmp_path / "openai"
+    shutil.copytree(openai_dist, clone)
+    png = clone / "skills" / "sf-apex" / "assets" / "icon-large.png"
+    png.write_bytes(b"not-a-real-png")
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "validate_openai_dist.py"),
+            "--dist",
+            str(clone),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "icon-large.png" in result.stdout
 
 
 def test_help_fetch_has_openai_yaml_in_source():

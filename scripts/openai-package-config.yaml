@@ -4,10 +4,11 @@
 budgets:
   max_skill_md_lines: 550
   max_files_per_skill: 80
-  # After excluding fixtures/schemas/templates, runtime scripts + references
-  # for heavy skills (flow/apex) still land ~500–700KB. Reject the old ~2MB
-  # shape; keep headroom under 800KB per skill.
-  max_bytes_per_skill: 800000
+  # After excluding fixtures and the flow metadata schema, heavy skills land
+  # under 900KB. sf-flow is the largest because its instructions name the
+  # JSON deployment reference, element snippets, and a few XML templates, and
+  # those files ship with the skill. Reject the old ~2MB shape.
+  max_bytes_per_skill: 900000
   max_plugin_bytes: 8000000
 
 # Always excluded from installable OpenAI skill packages.
@@ -27,23 +28,17 @@ exclude_always:
 exclude_by_skill:
   sf-flow:
     - references/flow-metadata-schema.json
-    - assets/elements
-    - assets/subflows
-    - assets/apex-action-template.xml
     - assets/autolaunched-flow-template.xml
     - assets/bypass-check-decision.xml
     - assets/platform-event-flow-template.xml
-    - assets/record-triggered-after-save.xml
     - assets/record-triggered-before-delete.xml
     - assets/record-triggered-before-save.xml
     - assets/scheduled-flow-template.xml
     - assets/screen-flow-template.xml
-    - assets/screen-flow-with-lwc.xml
     - assets/wait-template.xml
     - assets/architecture-review-template.md
     - assets/error-logging-example.md
     - assets/flow-documentation-template.md
-    - assets/json-deployment-reference.md
     - assets/multi-step-dml-rollback-example.md
     - assets/orchestration-conditional.md
     - assets/orchestration-parent-child.md
@@ -52,22 +47,16 @@ exclude_by_skill:
     - assets/screen-flow-example.md
   sf-lwc:
     - assets/apex-controller
-    - assets/async-notification-patterns.md
     - assets/basic-component
     - assets/datatable-component
-    - assets/flow-integration-guide.md
     - assets/flow-screen-component
     - assets/form-component
     - assets/graphql-component
     - assets/jest-test
-    - assets/lwc-best-practices.md
     - assets/message-channel
     - assets/modal-component
     - assets/record-picker
-    - assets/state-management.md
     - assets/state-store
-    - assets/template-anti-patterns.md
-    - assets/triangle-pattern.md
     - assets/typescript-component
     - assets/workspace-api
   sf-data:
@@ -77,7 +66,6 @@ exclude_by_skill:
     - assets/cleanup-rollback-example.md
     - assets/crud-workflow-example.md
     - assets/csv
-    - assets/factories
     - assets/json
     - assets/mcp-validation
     - assets/relationship-query-examples.md

@@ -105,49 +105,59 @@ def forbidden_leftovers(skill_dir: Path) -> list[str]:
     return found
 
 
-def validate(strict_lines: bool = False) -> int:
+def validate(strict_lines: bool = False, dist: Path | None = None) -> int:
     """Validate dist/openai.
 
     SKILL.md line count defaults to warning-only: ChatGPT previously accepted
     several skills over the progressive-disclosure guideline. Size/file-count/
     frontmatter remain hard failures.
     """
+    root = dist or DIST
+
+    def display(path: Path) -> Path:
+        for base in (REPO_ROOT, root):
+            try:
+                return path.relative_to(base)
+            except ValueError:
+                continue
+        return path
+
     errors: list[str] = []
     warnings: list[str] = []
     budgets = load_budgets()
     max_lines = budgets.get("max_skill_md_lines", 550)
     max_files = budgets.get("max_files_per_skill", 80)
-    max_bytes = budgets.get("max_bytes_per_skill", 450000)
+    max_bytes = budgets.get("max_bytes_per_skill", 900000)
     max_plugin = budgets.get("max_plugin_bytes", 6000000)
 
-    if not DIST.is_dir():
-        print(f"error: {DIST} does not exist — run scripts/package-openai.sh first", file=sys.stderr)
+    if not root.is_dir():
+        print(f"error: {root} does not exist — run scripts/package-openai.sh first", file=sys.stderr)
         return 1
 
     required = [
-        DIST / ".codex-plugin" / "plugin.json",
-        DIST / ".mcp.json",
-        DIST / "manifest.json",
-        DIST / "skills",
+        root / ".codex-plugin" / "plugin.json",
+        root / ".mcp.json",
+        root / "manifest.json",
+        root / "skills",
     ]
     for path in required:
         if not path.exists():
-            errors.append(f"missing required path: {path.relative_to(REPO_ROOT)}")
+            errors.append(f"missing required path: {display(path)}")
 
     manifest = {}
-    if (DIST / "manifest.json").exists():
-        manifest = json.loads((DIST / "manifest.json").read_text())
+    if (root / "manifest.json").exists():
+        manifest = json.loads((root / "manifest.json").read_text())
 
-    plugin_bytes = dir_size(DIST)
+    plugin_bytes = dir_size(root)
     if plugin_bytes > max_plugin:
         errors.append(
             f"plugin size {plugin_bytes} exceeds budget {max_plugin}"
         )
 
-    skills_dir = DIST / "skills"
+    skills_dir = root / "skills"
     if skills_dir.is_dir():
         for skill_dir in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
-            rel = skill_dir.relative_to(REPO_ROOT)
+            rel = display(skill_dir)
             skill_md = skill_dir / "SKILL.md"
             if not skill_md.exists():
                 errors.append(f"{rel}: missing SKILL.md")
@@ -196,21 +206,17 @@ def validate(strict_lines: bool = False) -> int:
                 errors.append(f"{rel}: missing agents/openai.yaml")
 
             for ref in referenced_paths(skill_dir, skill_md):
-                # Require packaged references/ targets. Asset templates may be
-                # intentionally omitted from the slim distro. scripts/ links
-                # sometimes point at repo-root helpers that are not part of the
-                # skill package — warn instead of failing.
-                if ref.startswith("assets/") and ref != "assets/icon.svg":
-                    continue
+                # Named references/ and assets/ paths must ship: the skill body
+                # tells the model to open them. scripts/ links sometimes name
+                # helpers the skill itself says not to run — warn instead.
                 candidate = skill_dir / ref
                 if candidate.exists():
                     continue
                 if ref.startswith("scripts/"):
                     warnings.append(f"{rel}: referenced script not packaged: {ref}")
                     continue
-                if ref.startswith("references/"):
+                if ref.startswith(("references/", "assets/")):
                     errors.append(f"{rel}: referenced path missing: {ref}")
-
 
             for leftover in forbidden_leftovers(skill_dir):
                 errors.append(f"{rel}: must not include {leftover}")
@@ -239,8 +245,14 @@ def main() -> None:
         action="store_true",
         help="Fail when SKILL.md exceeds the line budget (default: warn only)",
     )
+    parser.add_argument(
+        "--dist",
+        type=Path,
+        default=None,
+        help="OpenAI dist directory (default: dist/openai)",
+    )
     args = parser.parse_args()
-    sys.exit(validate(strict_lines=args.strict_lines))
+    sys.exit(validate(strict_lines=args.strict_lines, dist=args.dist))
 
 
 if __name__ == "__main__":
