@@ -95,7 +95,8 @@ def read_frontmatter(skill_md: Path) -> tuple[dict, str]:
     end = content.index("\n---\n", 4)
     fm_text = content[4:end]
     body = content[end + 5 :]
-    # Prefer PyYAML for nested metadata; fall back to name/description only.
+    # Prefer PyYAML. The lite parser still has to return metadata as a dict:
+    # the publish job does not install PyYAML, and metadata.version is nested.
     if yaml is not None:
         fm = yaml.safe_load(fm_text) or {}
     else:
@@ -104,29 +105,52 @@ def read_frontmatter(skill_md: Path) -> tuple[dict, str]:
 
 
 def _parse_frontmatter_lite(fm_text: str) -> dict:
+    """Parse this repo's SKILL.md frontmatter when PyYAML is absent.
+
+    Scalars, folded blocks, and one level of nesting (`metadata.version`).
+    A nested mapping stays a dict. Joining it into a string makes
+    `metadata.get("version")` raise AttributeError and stop the build.
+    """
     fm: dict = {}
-    key = None
+    key: str | None = None
     buf: list[str] = []
+    nested: dict | None = None
+
+    def flush() -> None:
+        nonlocal key, buf, nested
+        if key is None:
+            return
+        fm[key] = nested if nested is not None else _coerce_fm_value(buf)
+        key = None
+        buf = []
+        nested = None
+
     for line in fm_text.splitlines():
         if not line.strip():
             continue
-        if line and not line[0].isspace() and ":" in line:
-            if key is not None:
-                fm[key] = _coerce_fm_value(buf)
-            key, _, rest = line.partition(":")
-            key = key.strip()
-            rest = rest.strip()
-            if rest in (">", "|", ""):
-                buf = []
+        if line[0].isspace():
+            stripped = line.strip()
+            if nested is not None and ":" in stripped:
+                child, _, value = stripped.partition(":")
+                nested[child.strip()] = value.strip().strip("'\"")
             else:
-                buf = [rest]
-                fm[key] = _coerce_fm_value(buf)
-                key = None
-                buf = []
-        else:
+                buf.append(stripped)
+            continue
+        if ":" not in line:
             buf.append(line.strip())
-    if key is not None:
-        fm[key] = _coerce_fm_value(buf)
+            continue
+        flush()
+        key, _, rest = line.partition(":")
+        key = key.strip()
+        rest = rest.strip()
+        if rest == "":
+            nested = {}
+        elif rest in (">", "|"):
+            nested = None
+        else:
+            fm[key] = rest.strip("'\"")
+            key = None
+    flush()
     return fm
 
 
@@ -289,6 +313,8 @@ def build() -> dict:
         if isinstance(description, str):
             description = " ".join(description.split())
         meta = fm.get("metadata") or {}
+        if not isinstance(meta, dict):
+            meta = {}
         skill_version = str(meta.get("version", "0.0.0"))
 
         excludes = excludes_always + list(excludes_by_skill.get(skill_name, []))

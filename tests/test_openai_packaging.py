@@ -127,6 +127,31 @@ def test_forbidden_leftovers_catch_icons_under_assets(tmp_path: Path):
     }
 
 
+def test_lite_frontmatter_keeps_metadata_as_a_dict():
+    """Without PyYAML, nested metadata must stay a dict or packaging crashes."""
+    packager = load_script("scripts/package_openai.py")
+    for skill_md in sorted((REPO_ROOT / "skills").glob("*/SKILL.md")):
+        content = skill_md.read_text()
+        end = content.index("\n---\n", 4)
+        lite = packager._parse_frontmatter_lite(content[4:end])
+        meta = lite.get("metadata")
+        assert isinstance(meta, dict), skill_md.name
+        assert meta.get("version"), skill_md.name
+        assert isinstance(lite.get("description"), str) and lite["description"].strip()
+        assert lite.get("name")
+
+
+def test_read_frontmatter_without_pyyaml(monkeypatch):
+    packager = load_script("scripts/package_openai.py")
+    monkeypatch.setattr(packager, "yaml", None)
+    skill_md = REPO_ROOT / "skills" / "sf-apex" / "SKILL.md"
+    fm, body = packager.read_frontmatter(skill_md)
+    assert isinstance(fm["metadata"], dict)
+    assert fm["metadata"]["version"] == "2.2.2"
+    assert "Apex" in fm["description"]
+    assert body.lstrip().startswith("#")
+
+
 def test_validate_openai_dist_passes(openai_dist: Path):
     subprocess.check_call(
         [sys.executable, str(REPO_ROOT / "scripts" / "validate_openai_dist.py")],
