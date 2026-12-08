@@ -252,6 +252,10 @@ want the access, continue with Grant Capability.
    cause. `PermissionSetGroupComponent` lists the group's members and its muting permission set.
 6. **Which permission sets in the org would grant it**: the Discovery Cookbook's field-level
    security (or object) query, which leaves out profiles, for the permission named in step 3.
+   Those queries do not read View All Fields, so for field read also find the permission sets
+   that grant it on the object:
+   `soql_query(sObject="ObjectPermissions", fields=["Parent.Name", "Parent.Label", "PermissionsRead", "PermissionsViewAllFields"], whereClause="SobjectType = '<Object>' AND PermissionsViewAllFields = true AND Parent.IsOwnedByProfile = false")`.
+   Each of those grants read on every field of the object, and not edit.
 7. **A field they still cannot see.** When the object and the field are both granted (or the
    field has no field-level security) and the field still does not show, find the page layout
    from the profile's assignment. Do not guess a layout name.
