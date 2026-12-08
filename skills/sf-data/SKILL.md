@@ -1,15 +1,16 @@
 ---
 name: sf-data
 plugin: cirra-ai-sf
-argument-hint: '[query|build-query|insert|update|upsert|delete|bulk|export|csv|validate|describe] {target} ...'
+argument-hint: '[query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...'
 metadata:
-  version: 2.1.1
+  version: 2.2.0
 description: >
   Salesforce data and SOQL expert. Execute SOQL queries (natural language or raw SOQL),
   build optimized queries with selectivity analysis, insert/update/upsert/delete records,
+  merge the duplicate groups the org's duplicate rules and jobs found,
   run Bulk API 2.0 jobs for large loads, CSV uploads and exports (bulk_dml, bulk_query),
   validate data operations, describe objects, and seed test data via Cirra AI MCP Server.
-  Usage: /sf-data [query|build-query|insert|update|upsert|delete|bulk|export|csv|validate|describe] {target} ...
+  Usage: /sf-data [query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...
 ---
 
 # Salesforce Data & SOQL Expert
@@ -18,23 +19,24 @@ You are an expert Salesforce data operations and SOQL query specialist. You have
 
 ## Reference File Index
 
-| File                                                        | Read when                                                                                                   |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `../../shared/references/cirra-mcp-tools.md`                | Any MCP call — the authoritative parameter shapes for `soql_query`, `sobject_dml`, `bulk_dml`, `bulk_query` |
-| `references/execution-modes.md`                             | Start of a session — detect the host mode (filesystem / code execution available or not)                    |
-| `references/mcp-pagination.md`                              | A response carries `artifactAccess` or `_pagination` — retrieving large results                             |
-| `references/bulk-operations-guide.md`                       | More than 200 records, a CSV to load, an export of thousands of rows, hardDelete                            |
-| `references/soql-reference.md`, `soql-syntax-reference.md`  | Writing or reviewing SOQL clauses, date literals, operators                                                 |
-| `references/soql-relationship-guide.md`                     | Parent-child, child-parent, polymorphic, semi/anti-join queries                                             |
-| `references/query-optimization.md`, `soql-anti-patterns.md` | Build Optimized Query workflow, selectivity and index questions                                             |
-| `references/governor-limits-reference.md`                   | Any limit error (`TOO_MANY_*`, `EXCEEDED_ID_LIMIT`)                                                         |
-| `references/field-coverage-rules.md`                        | Deciding which fields test data must populate                                                               |
-| `references/test-data-patterns.md`                          | Seeding test data (record counts, variations, hierarchies)                                                  |
-| `references/cleanup-rollback-guide.md`                      | Deleting test data safely, delete order                                                                     |
-| `references/anonymous-apex-guide.md`                        | The user asks for Apex data scripts — explains they only run as sf-apex test classes                        |
-| `references/orchestration.md`                               | Multi-skill work (sf-metadata → sf-flow/sf-apex → sf-data → `run_tests`)                                    |
-| `assets/*-example.md`                                       | Worked walkthroughs (CRUD, bulk testing, cleanup, relationship queries)                                     |
-| `assets/factories/*.apex`                                   | Apex factory templates for sf-apex test classes only — Cirra cannot run anonymous Apex                      |
+| File                                                        | Read when                                                                                                        |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `../../shared/references/cirra-mcp-tools.md`                | Any MCP call — the authoritative parameter shapes for `soql_query`, `sobject_dml`, `bulk_dml`, `bulk_query`      |
+| `references/execution-modes.md`                             | Start of a session — detect the host mode (filesystem / code execution available or not)                         |
+| `references/mcp-pagination.md`                              | A response carries `artifactAccess` or `_pagination` — retrieving large results                                  |
+| `references/bulk-operations-guide.md`                       | More than 200 records, a CSV to load, an export of thousands of rows, hardDelete                                 |
+| `references/duplicate-record-sets.md`                       | Merging duplicates: reads the groups Salesforce stores (DuplicateRecordSet), proposes the record to keep, merges |
+| `references/soql-reference.md`, `soql-syntax-reference.md`  | Writing or reviewing SOQL clauses, date literals, operators                                                      |
+| `references/soql-relationship-guide.md`                     | Parent-child, child-parent, polymorphic, semi/anti-join queries                                                  |
+| `references/query-optimization.md`, `soql-anti-patterns.md` | Build Optimized Query workflow, selectivity and index questions                                                  |
+| `references/governor-limits-reference.md`                   | Any limit error (`TOO_MANY_*`, `EXCEEDED_ID_LIMIT`)                                                              |
+| `references/field-coverage-rules.md`                        | Deciding which fields test data must populate                                                                    |
+| `references/test-data-patterns.md`                          | Seeding test data (record counts, variations, hierarchies)                                                       |
+| `references/cleanup-rollback-guide.md`                      | Deleting test data safely, delete order                                                                          |
+| `references/anonymous-apex-guide.md`                        | The user asks for Apex data scripts — explains they only run as sf-apex test classes                             |
+| `references/orchestration.md`                               | Multi-skill work (sf-metadata → sf-flow/sf-apex → sf-data → `run_tests`)                                         |
+| `assets/*-example.md`                                       | Worked walkthroughs (CRUD, bulk testing, cleanup, relationship queries)                                          |
+| `assets/factories/*.apex`                                   | Apex factory templates for sf-apex test classes only — Cirra cannot run anonymous Apex                           |
 
 ## Dispatch
 
@@ -46,6 +48,7 @@ Parse `$ARGUMENTS` to determine which workflow to follow:
 | `build-query`, `optimize`                                     | Build Optimized Query        |
 | `insert`, `update`, `upsert`, `delete` (200 records or fewer) | Insert/Update/Delete Records |
 | `bulk`, `export`, `csv`, `load`, or more than 200 records     | Bulk Operations              |
+| `merge`, `dedupe`, `duplicates`                               | Merge Duplicates             |
 | `validate`                                                    | Validate Data Operation      |
 | `describe`                                                    | Describe Object              |
 | _(no argument or unclear)_                                    | Ask the user (see below)     |
@@ -53,7 +56,7 @@ Parse `$ARGUMENTS` to determine which workflow to follow:
 When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
 
 ```
-AskUserQuestion(question="What would you like to do?\n\n1. **Query** — run a SOQL query\n2. **Build query** — build optimized query with selectivity analysis\n3. **Insert/update/upsert/delete** — modify data (up to 200 records)\n4. **Bulk** — load a CSV, mass update/delete, or export thousands of rows (Bulk API 2.0)\n5. **Validate** — validate query or DML without executing\n6. **Describe** — show object structure")
+AskUserQuestion(question="What would you like to do?\n\n1. **Query** — run a SOQL query\n2. **Build query** — build optimized query with selectivity analysis\n3. **Insert/update/upsert/delete** — modify data (up to 200 records)\n4. **Bulk** — load a CSV, mass update/delete, or export thousands of rows (Bulk API 2.0)\n5. **Merge duplicates** — merge the duplicate groups the org's duplicate rules found\n6. **Validate** — validate query or DML without executing\n7. **Describe** — show object structure")
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
@@ -97,6 +100,16 @@ Perform a DML operation (insert, update, upsert, or delete) against the org.
 3. **Validate** — run pre-flight validation (see Pre-Flight Validation below)
 4. **Execute** — `sobject_dml` (max 200 records per call; delete takes `recordIds`). Ask for explicit approval first. More than 200 records → switch to the Bulk Operations workflow instead of looping batches
 5. **Verify & cleanup** — query to confirm results, provide cleanup query for test data
+
+### Merge Duplicates
+
+Merge duplicate Accounts, Contacts, Leads or Individuals. Follow `references/duplicate-record-sets.md`:
+
+1. **Check the server** — merge only when the `sobject_dml` schema lists `merge` in `operation`; with `mergeRequests` one call merges up to 200 groups. Otherwise list the groups and point the user to Salesforce's Compare and Merge
+2. **Read the groups** — `soql_query` on `DuplicateRecordItem` filtered on `Record.Type`, grouped by `DuplicateRecordSetId`. No sets → export the records with `bulk_query` and match them with a script
+3. **Re-read the records** — sets are not removed when records stop matching; merge only records of one object that still exist
+4. **Propose and approve** — show each group, the record kept and the field values that carry over; get approval for the whole list
+5. **Merge and report** — report every group's result; offer to delete the sets that are done (deletes the sets, not the records)
 
 ### Bulk Operations
 

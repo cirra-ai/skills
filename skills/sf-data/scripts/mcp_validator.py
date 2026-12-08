@@ -29,7 +29,14 @@ from typing import Any
 # Data Parameter Checks — lightweight pass/fail
 # ═══════════════════════════════════════════════════════════════════════
 
-VALID_DML_OPERATIONS = ("insert", "update", "delete", "upsert")
+VALID_DML_OPERATIONS = ("insert", "update", "delete", "upsert", "merge")
+# merge(): one main record plus at most 2 records merged into it, up to 200 requests per call,
+# only for these objects. Not every Cirra AI MCP Server offers merge yet: the sobject_dml
+# tool schema lists it when it does.
+# https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm
+MERGEABLE_SOBJECTS = ("Lead", "Contact", "Account", "Individual")
+MAX_RECORDS_TO_MERGE = 2
+MAX_MERGE_REQUESTS = 200
 SOBJECT_NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(__c|__mdt|__e|__b|__x)?$")
 
 PII_PATTERNS = {
@@ -126,6 +133,17 @@ def validate_data_params(input_data: dict[str, Any]) -> dict[str, Any]:
                                f"MCP server limit is 200 per call — split into batches"
                 })
 
+        elif operation == "merge":
+            _check_merge(params, errors)
+            merged_records = records if isinstance(records, list) else []
+            merge_requests = params.get("mergeRequests")
+            if isinstance(merge_requests, list):
+                merged_records = merged_records + [
+                    entry.get("record") for entry in merge_requests
+                    if isinstance(entry, dict) and isinstance(entry.get("record"), dict)
+                ]
+            _check_pii(merged_records, warnings)
+
         # Records array for non-delete operations
         elif not isinstance(records, list) or len(records) == 0:
             errors.append({"message": "Empty or missing records array"})
@@ -214,6 +232,66 @@ def _check_where_syntax(where: str, warnings: list[dict[str, str]]):
         warnings.append({
             "message": "Unbalanced parentheses in whereClause"
         })
+
+
+def _merge_request_errors(main_record: Any, record_ids: Any, where: str) -> list[str]:
+    """Problems with one merge: its main record and the records merged into it."""
+    messages = []
+    main_id = main_record.get("Id") if isinstance(main_record, dict) else None
+    if not isinstance(main_id, str) or not main_id.strip():
+        messages.append(f"{where} the main record needs its 'Id'")
+    if (
+        not isinstance(record_ids, list)
+        or not 1 <= len(record_ids) <= MAX_RECORDS_TO_MERGE
+        or not all(isinstance(record_id, str) and record_id.strip() for record_id in record_ids)
+    ):
+        messages.append(
+            f"{where} 'recordIds' must list the 1 or {MAX_RECORDS_TO_MERGE} records "
+            f"to merge into the main record"
+        )
+    return messages
+
+
+def _check_merge(params: dict[str, Any], errors: list[dict[str, str]]):
+    """Check a merge: one from 'records' + 'recordIds', or several from 'mergeRequests'."""
+    sobject = params.get("sObject", "")
+    if sobject and sobject not in MERGEABLE_SOBJECTS:
+        errors.append({
+            "message": f"Salesforce merges only {', '.join(MERGEABLE_SOBJECTS)} records, "
+                       f"not '{sobject}'"
+        })
+
+    records = params.get("records") or []
+    record_ids = params.get("recordIds") or []
+    merge_requests = params.get("mergeRequests")
+    messages: list[str] = []
+
+    if merge_requests is not None:
+        if records or record_ids:
+            messages.append(
+                "Merge: pass either 'records' + 'recordIds' for one merge, "
+                "or 'mergeRequests' for several, not both"
+            )
+        if not isinstance(merge_requests, list) or not merge_requests:
+            messages.append("Merge: 'mergeRequests' must list the merges")
+        elif len(merge_requests) > MAX_MERGE_REQUESTS:
+            messages.append(
+                f"Merge: at most {MAX_MERGE_REQUESTS} merge requests per call; "
+                f"{len(merge_requests)} were passed — split them across calls"
+            )
+        else:
+            for index, entry in enumerate(merge_requests):
+                where = f"mergeRequests[{index}]:"
+                if not isinstance(entry, dict):
+                    messages.append(f"{where} pass an object with 'record' and 'recordIds'")
+                    continue
+                messages.extend(_merge_request_errors(entry.get("record"), entry.get("recordIds"), where))
+    elif not isinstance(records, list) or len(records) != 1:
+        messages.append("Merge: pass exactly one record in 'records': the main record that is kept")
+    else:
+        messages.extend(_merge_request_errors(records[0], record_ids, "Merge:"))
+
+    errors.extend({"message": message} for message in messages)
 
 
 def _check_pii(records: list, warnings: list[dict[str, str]]):

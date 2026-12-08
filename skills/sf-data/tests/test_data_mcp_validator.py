@@ -183,6 +183,97 @@ class TestDmlValid:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# 4b. sobject_dml — MERGE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+MAIN_ID = "001000000000001AAA"
+DUP_IDS = ["001000000000002AAA", "001000000000003AAA"]
+
+
+class TestDmlMerge:
+    def test_single_merge_passes(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID, "Phone": "+1 555 0100"}], recordIds=DUP_IDS))
+        assert r["status"] == "pass", _error_messages(r)
+
+    def test_merge_requests_pass(self):
+        r = _validate(
+            _sobject_dml(
+                "Lead",
+                "merge",
+                [],
+                mergeRequests=[
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]},
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[1:]},
+                ],
+            )
+        )
+        assert r["status"] == "pass", _error_messages(r)
+
+    def test_unmergeable_object_fails(self):
+        r = _validate(_sobject_dml("Opportunity", "merge", [{"Id": MAIN_ID}], recordIds=DUP_IDS[:1]))
+        assert r["status"] == "fail"
+        assert any("merges only" in m for m in _error_messages(r))
+
+    def test_more_than_one_main_record_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID}, {"Id": DUP_IDS[0]}], recordIds=DUP_IDS[1:]))
+        assert r["status"] == "fail"
+        assert any("exactly one record" in m for m in _error_messages(r))
+
+    def test_main_record_without_id_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Name": "Acme"}], recordIds=DUP_IDS[:1]))
+        assert r["status"] == "fail"
+        assert any("needs its 'Id'" in m for m in _error_messages(r))
+
+    def test_more_than_two_records_to_merge_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID}], recordIds=[*DUP_IDS, "001000000000004AAA"]))
+        assert r["status"] == "fail"
+        assert any("'recordIds'" in m for m in _error_messages(r))
+
+    def test_both_forms_fail(self):
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [{"Id": MAIN_ID}],
+                recordIds=DUP_IDS[:1],
+                mergeRequests=[{"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[1:]}],
+            )
+        )
+        assert r["status"] == "fail"
+        assert any("not both" in m for m in _error_messages(r))
+
+    def test_more_than_200_merge_requests_fail(self):
+        entry = {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]}
+        r = _validate(_sobject_dml("Account", "merge", [], mergeRequests=[entry] * 201))
+        assert r["status"] == "fail"
+        assert any("at most 200" in m for m in _error_messages(r))
+
+    def test_bad_entry_is_named(self):
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [],
+                mergeRequests=[{"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]}, {"record": {"Id": MAIN_ID}}],
+            )
+        )
+        assert r["status"] == "fail"
+        assert any(m.startswith("mergeRequests[1]:") for m in _error_messages(r))
+
+    def test_pii_in_merge_request_warned(self):
+        r = _validate(
+            _sobject_dml(
+                "Contact",
+                "merge",
+                [],
+                mergeRequests=[{"record": {"Id": MAIN_ID, "Description": "SSN 123-45-6789"}, "recordIds": DUP_IDS[:1]}],
+            )
+        )
+        assert r["status"] == "pass", _error_messages(r)
+        assert any("SSN" in m for m in _warning_messages(r))
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # 5. sobject_dml — INVALID OPERATIONS FAIL
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -190,7 +281,7 @@ class TestDmlValid:
 class TestDmlInvalid:
     def test_invalid_operation_fails(self):
         """TC-MD6: Invalid operation type fails."""
-        r = _validate(_sobject_dml("Account", "merge", [{"Name": "Test"}]))
+        r = _validate(_sobject_dml("Account", "create", [{"Name": "Test"}]))
         assert r["status"] == "fail"
         assert any("operation" in m.lower() for m in _error_messages(r))
 
