@@ -9,7 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from conftest import load_script
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+validator = load_script("scripts/validate_openai_dist.py")
 
 
 @pytest.fixture(scope="module")
@@ -68,6 +71,23 @@ def test_help_fetch_has_openai_yaml_in_source():
     text = path.read_text()
     assert "icon.svg" in text
     assert "display_name" in text
+
+
+def test_forbidden_leftovers_catch_icons_under_assets(tmp_path: Path):
+    skill = tmp_path / "sf-example"
+    (skill / "assets").mkdir(parents=True)
+    (skill / "assets" / "icon-large.png").write_bytes(b"png")
+    (skill / "assets" / "icon-small.png").write_bytes(b"png")
+    (skill / "assets" / "icon.svg").write_text("<svg/>")
+    (skill / "README.md").write_text("readme")
+    (skill / "tests").mkdir()
+    found = set(validator.forbidden_leftovers(skill))
+    assert found == {
+        "assets/icon-large.png",
+        "assets/icon-small.png",
+        "README.md",
+        "tests",
+    }
 
 
 def test_validate_openai_dist_passes(openai_dist: Path):

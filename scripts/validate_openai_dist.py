@@ -20,6 +20,9 @@ CONFIG_PATH = REPO_ROOT / "scripts" / "openai-package-config.yaml"
 
 ALLOWED_FM_KEYS = {"name", "description"}
 UNSUPPORTED_FM_KEYS = {"plugin", "argument-hint", "hooks", "metadata"}
+# Icon PNGs ship under assets/, so a root-only check misses them.
+FORBIDDEN_FILE_NAMES = frozenset({"README.md", "icon-large.png", "icon-small.png"})
+FORBIDDEN_DIR_NAMES = frozenset({"tests", "fixtures"})
 
 
 def load_budgets() -> dict:
@@ -82,6 +85,24 @@ def referenced_paths(skill_dir: Path, skill_md: Path) -> list[str]:
 
 def dir_size(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def forbidden_leftovers(skill_dir: Path) -> list[str]:
+    """Return paths that must not ship, at any depth under the skill.
+
+    ``icon-large.png`` and ``icon-small.png`` live in ``assets/``. A check of
+    only the skill root leaves those files uncaught.
+    """
+    found: list[str] = []
+    for path in skill_dir.rglob("*"):
+        rel = path.relative_to(skill_dir)
+        if any(part in FORBIDDEN_DIR_NAMES for part in rel.parts[:-1]):
+            continue
+        if path.is_dir() and path.name in FORBIDDEN_DIR_NAMES:
+            found.append(rel.as_posix())
+        elif path.is_file() and path.name in FORBIDDEN_FILE_NAMES:
+            found.append(rel.as_posix())
+    return found
 
 
 def validate(strict_lines: bool = False) -> int:
@@ -191,10 +212,8 @@ def validate(strict_lines: bool = False) -> int:
                     errors.append(f"{rel}: referenced path missing: {ref}")
 
 
-            # Forbidden leftovers
-            for forbidden in ("README.md", "tests", "fixtures", "icon-large.png", "icon-small.png"):
-                if (skill_dir / forbidden).exists():
-                    errors.append(f"{rel}: must not include {forbidden}")
+            for leftover in forbidden_leftovers(skill_dir):
+                errors.append(f"{rel}: must not include {leftover}")
 
             # Manifest entry
             skills_meta = manifest.get("skills") or {}
