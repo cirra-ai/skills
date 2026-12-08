@@ -234,11 +234,17 @@ def _check_where_syntax(where: str, warnings: list[dict[str, str]]):
         })
 
 
+def _sf_id_key(record_id: str) -> str:
+    """Key a Salesforce Id by its first 15 characters: the 15- and 18-character forms name one record."""
+    return record_id.strip()[:15]
+
+
 def _merge_request_errors(main_record: Any, record_ids: Any, where: str) -> list[str]:
     """Problems with one merge: its main record and the records merged into it."""
     messages = []
     main_id = main_record.get("Id") if isinstance(main_record, dict) else None
-    if not isinstance(main_id, str) or not main_id.strip():
+    has_main_id = isinstance(main_id, str) and bool(main_id.strip())
+    if not has_main_id:
         messages.append(f"{where} the main record needs its 'Id'")
     if (
         not isinstance(record_ids, list)
@@ -249,6 +255,53 @@ def _merge_request_errors(main_record: Any, record_ids: Any, where: str) -> list
             f"{where} 'recordIds' must list the 1 or {MAX_RECORDS_TO_MERGE} records "
             f"to merge into the main record"
         )
+        return messages
+    keys = [_sf_id_key(record_id) for record_id in record_ids]
+    if has_main_id and _sf_id_key(main_id) in keys:
+        messages.append(f"{where} the main record cannot also be in 'recordIds'")
+    if len(set(keys)) < len(keys):
+        messages.append(f"{where} 'recordIds' names the same record twice")
+    return messages
+
+
+def _merged_more_than_once(merge_requests: list[Any]) -> list[str]:
+    """Records a call's merges would reach after an earlier merge in it deleted them.
+
+    Salesforce runs the requests in order, each in its own transaction, so a record merged
+    into one main record is gone when a later request names it. The same main record may
+    appear in several requests: that is how more than 3 records are merged into one.
+    """
+    entries = [
+        (index, entry["record"]["Id"], entry["recordIds"])
+        for index, entry in enumerate(merge_requests)
+        if isinstance(entry, dict)
+        and isinstance(entry.get("record"), dict)
+        and isinstance(entry["record"].get("Id"), str)
+        and entry["record"]["Id"].strip()
+        and isinstance(entry.get("recordIds"), list)
+    ]
+    main_keys = {_sf_id_key(main_id) for _, main_id, _ in entries}
+    merged_keys: set[str] = set()
+    messages = []
+    for index, main_id, record_ids in entries:
+        entry_keys = {_sf_id_key(main_id)}
+        for record_id in record_ids:
+            if not isinstance(record_id, str) or not record_id.strip():
+                continue
+            key = _sf_id_key(record_id)
+            if key in entry_keys:
+                continue  # its own main record, or named twice: reported for the entry itself
+            entry_keys.add(key)
+            if key in main_keys:
+                messages.append(
+                    f"mergeRequests[{index}]: {record_id} is also a main record in this call; "
+                    f"Salesforce deletes it when it is merged, so merge it in a separate call"
+                )
+            elif key in merged_keys:
+                messages.append(
+                    f"mergeRequests[{index}]: {record_id} is already merged by an earlier entry"
+                )
+            merged_keys.add(key)
     return messages
 
 
@@ -286,6 +339,7 @@ def _check_merge(params: dict[str, Any], errors: list[dict[str, str]]):
                     messages.append(f"{where} pass an object with 'record' and 'recordIds'")
                     continue
                 messages.extend(_merge_request_errors(entry.get("record"), entry.get("recordIds"), where))
+            messages.extend(_merged_more_than_once(merge_requests))
     elif not isinstance(records, list) or len(records) != 1:
         messages.append("Merge: pass exactly one record in 'records': the main record that is kept")
     else:

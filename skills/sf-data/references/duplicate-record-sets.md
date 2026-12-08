@@ -67,15 +67,23 @@ Tell the user how many records are in groups before reading them all.
 ```
 soql_query(
   sObject="DuplicateRecordItem",
-  fields=["DuplicateRecordSetId", "DuplicateRecordSet.Name", "RecordId"],
+  fields=["Id", "DuplicateRecordSetId", "DuplicateRecordSet.Name", "RecordId"],
   whereClause="Record.Type = 'Account'",
-  orderBy="DuplicateRecordSetId",
+  orderBy="Id",
   limit=2000
 )
 ```
 
-For more rows than one page holds, follow `references/mcp-pagination.md`. Then group the items
-by `DuplicateRecordSetId` and:
+`limit` caps what one query returns, so read the items in pages ordered by `Id`. When a page
+returns as many rows as `limit`, run the query again with the last row's `Id` added to the
+filter, `whereClause="Record.Type = 'Account' AND Id > 'LAST_ITEM_ID'"`, and repeat until a page
+returns fewer. Salesforce's own PK chunking pages large queries by `Id` ranges the same way
+([PK Chunking](https://developer.salesforce.com/docs/atlas.en-us.api_asynch.meta/api_asynch/async_api_headers_enable_pk_chunking.htm)).
+A page too large for one response comes back as an artifact: read it as
+`references/mcp-pagination.md` describes. Check that the rows add up to the count from step 2.
+
+Read every page before grouping: the items of one set can fall on different pages. Then group
+the items by `DuplicateRecordSetId` and:
 
 - **Keep only records of the object you are merging.** A rule that matches across objects
   (for example contacts that duplicate leads) puts both in one set, and Salesforce merges only
@@ -135,14 +143,21 @@ sobject_dml(
 
 In one call, a record may be merged by only one entry and may not be the main record of
 another entry; the same main record may repeat. Salesforce runs each entry as its own
-transaction, so some can fail while others succeed.
+transaction, so some can fail while others succeed. A group of more than 3 records can
+therefore end up part-merged: the merges that succeeded deleted their records, and the others
+did not.
 
 ### 6. Report and tidy up
 
-Report each group's result, and list the failures with their messages. A failed group is left
-as it was; it can be retried on its own.
+Report the result of every merge, by group, and list the failures with their messages.
 
-The sets stay after their records are merged. Offer to delete the sets that are done; deleting
+- **A group that needed one merge** and failed is left as it was; retry it on its own.
+- **A part-merged group** must not be retried as first planned: the records already merged
+  are gone, and a merge that names them fails. Re-read the group's records (step 3), then retry
+  only the merges whose records all still exist.
+
+The sets stay after their records are merged. Offer to delete only the sets whose merges all
+succeeded; keep a set while any of its merges failed, so the group can be found again. Deleting
 a set removes the set and its items, never the records themselves
 ([Knowledge article 000382358](https://help.salesforce.com/s/articleView?id=000382358&type=1)).
 That is a delete, so ask first, then pass the `DuplicateRecordSetId` values from step 3:
