@@ -76,11 +76,11 @@ soql_query(
 
 `limit` caps what one query returns, so read the items in pages ordered by `Id`. A page is
 complete only after you have every row it returned. When the response carries `artifactAccess`,
-`records` is a preview of a few rows and `recordCount` is the size of the page: read the page as
-`references/mcp-pagination.md` describes before counting rows or taking the last `Id`. When that
-full page has as many rows as `limit`, run the query again with the last row's `Id` added to the
-filter, `whereClause="Record.Type = 'Account' AND Id > 'LAST_ITEM_ID'"`, and repeat until a full
-page returns fewer. Salesforce's own PK chunking pages large queries by `Id` ranges the same way
+`records` is a preview of a few rows and `_pagination.total` is the size of the page: read the
+page as `references/mcp-pagination.md` describes before counting rows or taking the last `Id`.
+When that full page has as many rows as `limit`, run the query again with the last row's `Id`
+added to the filter, `whereClause="Record.Type = 'Account' AND Id > 'LAST_ITEM_ID'"`, and repeat
+until a full page returns fewer. Salesforce's own PK chunking pages large queries by `Id` ranges the same way
 ([PK Chunking](https://developer.salesforce.com/docs/atlas.en-us.api_asynch.meta/api_asynch/async_api_headers_enable_pk_chunking.htm)).
 The count from step 2 is items, not groups. Check that the rows you read add up to it, and keep
 paging while they do not.
