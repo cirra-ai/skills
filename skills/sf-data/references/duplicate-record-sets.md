@@ -48,7 +48,7 @@ Read the `sobject_dml` tool's input schema before promising a merge:
   Never imitate a merge by updating one record and deleting the others: a delete does not move
   the duplicates' related records to the main record, as a merge does.
 
-### 2. Count the groups
+### 2. Count the records in groups
 
 ```
 soql_query(
@@ -74,13 +74,16 @@ soql_query(
 )
 ```
 
-`limit` caps what one query returns, so read the items in pages ordered by `Id`. When a page
-returns as many rows as `limit`, run the query again with the last row's `Id` added to the
-filter, `whereClause="Record.Type = 'Account' AND Id > 'LAST_ITEM_ID'"`, and repeat until a page
-returns fewer. Salesforce's own PK chunking pages large queries by `Id` ranges the same way
+`limit` caps what one query returns, so read the items in pages ordered by `Id`. A page is
+complete only after you have every row it returned. When the response carries `artifactAccess`,
+`records` is a preview of a few rows and `recordCount` is the size of the page: read the page as
+`references/mcp-pagination.md` describes before counting rows or taking the last `Id`. When that
+full page has as many rows as `limit`, run the query again with the last row's `Id` added to the
+filter, `whereClause="Record.Type = 'Account' AND Id > 'LAST_ITEM_ID'"`, and repeat until a full
+page returns fewer. Salesforce's own PK chunking pages large queries by `Id` ranges the same way
 ([PK Chunking](https://developer.salesforce.com/docs/atlas.en-us.api_asynch.meta/api_asynch/async_api_headers_enable_pk_chunking.htm)).
-A page too large for one response comes back as an artifact: read it as
-`references/mcp-pagination.md` describes. Check that the rows add up to the count from step 2.
+The count from step 2 is items, not groups. Check that the rows you read add up to it, and keep
+paging while they do not.
 
 Read every page before grouping: the items of one set can fall on different pages. Then group
 the items by `DuplicateRecordSetId` and:
@@ -92,8 +95,10 @@ the items by `DuplicateRecordSetId` and:
 - **Re-read the records themselves.** Salesforce does not delete a set when its records stop
   matching ([Knowledge article 000382358](https://help.salesforce.com/s/articleView?id=000382358&type=1)),
   so a set can be stale. Query the records in each set with the fields the user compares
-  (name, email, phone, owner, created and last modified dates). A record the query does not
-  return is gone: leave it out.
+  (name, email, phone, owner, created and last modified dates), in batches of at most 200 ids:
+  a duplicate job's set can be too large for one `Id IN` list. A record the query does not
+  return is gone: leave it out. Then drop a group that has fewer than 2 records left. It cannot
+  be merged, so do not propose it.
 
 ```
 soql_query(
