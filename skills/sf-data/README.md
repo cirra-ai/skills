@@ -114,7 +114,7 @@ Authoritative signatures: `../../shared/references/cirra-mcp-tools.md`.
 | Tooling     | `tooling_api_query(sObject="CustomField", fields=["Id", "DeveloperName"], whereClause="TableEnumOrId='Account'")` |
 
 `sobject_dml` takes up to 200 records per call; `bulk_dml`/`bulk_query` are Bulk API 2.0
-jobs that wait 90 s and then return a `jobId` to re-poll or abort.
+jobs that wait 90 s and then return a `jobId` to re-poll; `job_abort` cancels a running job.
 
 ## For Contributors
 
