@@ -1,6 +1,6 @@
 {
   "name": "cirra-ai-sf",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "Salesforce admin plugin for use with the Cirra AI MCP Server.",
   "author": {
     "name": "Cirra AI",
@@ -8,6 +8,11 @@
   },
   "repository": "https://github.com/cirra-ai/skills",
   "license": "MIT",
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://docs.cirra.ai",
+  "supportUrl": "https://cirra.ai/support",
+  "privacyPolicyUrl": "https://cirra.ai/legal/privacy-policy/",
+  "termsOfServiceUrl": "https://cirra.ai/legal/tos/",
   "keywords": [
     "salesforce",
     "apex",

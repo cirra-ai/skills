@@ -12,7 +12,9 @@ name: Build & Publish
 #   push to main      → branch 'preview' → preview.skills-cirra-ai.pages.dev
 #   push to <branch>  → branch '<branch>' → <branch>.skills-cirra-ai.pages.dev
 #
-# On release, plugin zips and skill .zip/.skill files are attached to the GitHub release.
+# On release, plugin zips and skill .zip/.skill files are attached to the GitHub release,
+# and the `release` branch is moved to the release commit. The Claude Directory listing
+# tracks `release`, so it sees published releases only, not every merge to `main`.
 
 on:
   push:
@@ -48,6 +50,13 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install packaging dependencies
+        run: python -m pip install -r requirements-dev.txt
+
       - name: Package plugins and skills
         run: ./scripts/package-all.sh
 
@@ -61,13 +70,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          for artifact in install/plugins/*.zip install/skills/*.zip install/skills/*.skill; do
+          for artifact in install/plugins/*.zip install/skills/*.zip install/skills/*.skill install/openai/*.zip install/agent-plugins/*.zip; do
+            [[ -f "$artifact" ]] || continue
             gh release upload "${RELEASE_TAG}" "$artifact" --clobber
           done
 
       - name: Generate downloads page
         run: |
           cp install/plugins/*.zip install/skills/*.zip install/skills/*.skill docs/
+          cp install/openai/*.zip install/agent-plugins/*.zip docs/
           bash scripts/generate-pages.sh --dl-base=.
 
       - name: Deploy to Cloudflare Pages
@@ -116,3 +127,17 @@ jobs:
             -f target_url="$DEPLOY_URL" \
             -f description="Deployed to Cloudflare Pages" \
             -f context="cloudflare-pages/deployment"
+
+      # Last step, so a refused push cannot skip the release artifacts or the deploy.
+      # The first run creates `release`; later runs fast-forward it. git push can only
+      # confirm a fast-forward when the current `release` tip is in local history, and
+      # actions/checkout fetches a single commit, so fetch the full history first. A
+      # release cut from a commit that does not descend from `release` is refused
+      # instead of rewinding the branch.
+      - name: Move the release branch to this release
+        if: github.event_name == 'release'
+        run: |
+          if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+            git fetch --no-tags --unshallow origin
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/release"

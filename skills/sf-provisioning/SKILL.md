@@ -2,7 +2,7 @@
 name: sf-provisioning
 plugin: cirra-ai-sf
 metadata:
-  version: 1.0.4
+  version: 1.1.2
 argument-hint: '[create-user|grant|revoke|deactivate|mirror] {user|capability} ...'
 description: >
   Salesforce user and access provisioning expert. Use whenever the user wants to create a
@@ -89,13 +89,14 @@ fixed by a permission set.
 
 Parse the request to determine which workflow to follow:
 
-| Intent                                                                                             | Workflow            |
-| -------------------------------------------------------------------------------------------------- | ------------------- |
-| `create-user`, add login, onboard, "set up <person>"                                               | Provision User      |
-| `grant`, give ability to, enable capability/feature/object/field access, "can't see" / missing FLS | Grant Capability    |
-| `revoke`, `deactivate`, remove access, freeze, offboard                                            | Revoke / Deactivate |
-| `mirror`, "same access as <person>", clone access                                                  | Mirror a User       |
-| _(unclear)_                                                                                        | Ask the user        |
+| Intent                                                                                           | Workflow            |
+| ------------------------------------------------------------------------------------------------ | ------------------- |
+| `create-user`, add login, onboard, "set up <person>"                                             | Provision User      |
+| "why can't I see / edit / do X", "can't see this field" asked as a question, no change asked yet | Explain Access      |
+| `grant`, give ability to, enable capability/feature/object/field access, missing FLS             | Grant Capability    |
+| `revoke`, `deactivate`, remove access, freeze, offboard                                          | Revoke / Deactivate |
+| `mirror`, "same access as <person>", clone access                                                | Mirror a User       |
+| _(unclear)_                                                                                      | Ask the user        |
 
 When the archetype or scope is ambiguous, **you MUST use `AskUserQuestion`** before acting
 (e.g. "Is this an internal admin, a contractor, or an integration user?"). Do not guess the
@@ -192,12 +193,108 @@ For granting an ability to a **new or existing** user.
    `profile_update`. A profile edit comes up only after the user explicitly says they prefer
    one.
 
-**Example — "I can't see Account.Site":** the Standard User profile has no `FieldPermissions`
-row for `Account.Site`. Recommend a permission set that grants `Account.Site` read (and edit,
-if they need to change it). Reuse one only after step 4's extra-permission and license
-checks pass; otherwise create a minimal one and assign it. Also check that the field is on
-the Account page layout they use. Do not recommend adding field-level security to the
-Standard User profile unless they explicitly ask for a profile change.
+**Example — "I can't see Account.Site", and they have asked for it to be fixed:** the Standard
+User profile has no `FieldPermissions` row for `Account.Site`. Recommend a permission set that
+grants `Account.Site` read (and edit, if they need to change it). Reuse one only after step 4's
+extra-permission and license checks pass; otherwise create a minimal one and assign it. Also
+check that the field is on the Account page layout they use. Do not recommend adding
+field-level security to the Standard User profile unless they explicitly ask for a profile
+change. A question that stops at why, with no change asked for, is Explain Access.
+
+### Explain Access
+
+For a question about why someone can or cannot see or do something, before anyone has asked for
+a change. It changes nothing: it finds out what grants the access and says it. When they then
+want the access, continue with Grant Capability.
+
+1. **`cirra_ai_init`** before any other call, as with the other workflows.
+2. **Find the person by `Username`**, never by `Email` (it is not unique):
+   `soql_query(sObject="User", fields=["Id", "Username", "Profile.Name", "Profile.Id", "IsActive"], whereClause="Username = '<username>'")`.
+   Use `Profile.Name` from that row for every profile filter below. `user_describe(user="<username>")`
+   returns the user record and whether the login is frozen (`IsFrozen`). It does not return
+   `Profile.Name`, and it does not return permission set assignments — those are step 5.
+   When `IsActive` is false, or `IsFrozen` is true, that is why they cannot see or do anything
+   in the org. Say so and stop. Do not name a permission or a page layout as the cause.
+3. **Name the permission the question is about**, and check that one on every source below:
+   - to see a field: the object's `PermissionsRead`, and either the field's `PermissionsRead` or
+     the object's `PermissionsViewAllFields` (that flag grants read on every field of the object,
+     and it does not grant edit);
+   - to edit a field: `PermissionsEdit` on both;
+   - to create or delete a record: the object's `PermissionsCreate` or `PermissionsDelete`;
+   - to do something else (use the API, export reports…): the system permission field on
+     `PermissionSet`, such as `PermissionsApiEnabled`.
+
+   For a field, first check that field permissions can be set on it. `QualifiedApiName` is the
+   field's own API name, without the object prefix:
+   `tooling_api_query(sObject="EntityParticle", fields=["QualifiedApiName", "IsPermissionable"], whereClause="EntityDefinition.QualifiedApiName = '<Object>' AND QualifiedApiName = '<Field>'")`.
+   `IsPermissionable` false (a required field, for example) means there are no `FieldPermissions`
+   rows, so no permission set grants or withholds it; look at object access and the page layout
+   instead. For a field or object permission, no row means that source does not grant it,
+   except field read when that same source has `PermissionsViewAllFields` on the object. A
+   system permission is a boolean on the permission set row, not a missing row.
+
+4. **What their profile grants.** A profile's grants live on its own hidden permission set
+   (`IsOwnedByProfile = true`). Use `Profile.Name` from step 2 in every filter. Read the
+   boolean for the permission named in step 3. A missing `FieldPermissions` or
+   `ObjectPermissions` row means that source does not grant it, except field read when that
+   same source has `PermissionsViewAllFields` true. The system-permission query returns the
+   permission set row either way: false on that field means the profile does not grant it.
+   - Field read or edit:
+     `soql_query(sObject="FieldPermissions", fields=["Parent.Profile.Name", "PermissionsRead", "PermissionsEdit"], whereClause="Field = '<Object.Field>' AND Parent.IsOwnedByProfile = true AND Parent.Profile.Name = '<profile>'")`
+     and
+     `soql_query(sObject="ObjectPermissions", fields=["Parent.Profile.Name", "PermissionsRead", "PermissionsEdit", "PermissionsViewAllFields"], whereClause="SobjectType = '<Object>' AND Parent.IsOwnedByProfile = true AND Parent.Profile.Name = '<profile>'")`.
+   - Create or delete:
+     `soql_query(sObject="ObjectPermissions", fields=["Parent.Profile.Name", "PermissionsCreate", "PermissionsDelete", "PermissionsRead"], whereClause="SobjectType = '<Object>' AND Parent.IsOwnedByProfile = true AND Parent.Profile.Name = '<profile>'")`.
+   - A system permission:
+     `soql_query(sObject="PermissionSet", fields=["Profile.Name", "<Permission field>"], whereClause="IsOwnedByProfile = true AND Profile.Name = '<profile>'")`.
+5. **What is assigned to them**, and whether any of it grants the permission:
+   `soql_query(sObject="PermissionSetAssignment", fields=["PermissionSetId", "PermissionSet.Name", "PermissionSetGroupId", "PermissionSetGroup.DeveloperName", "IsActive"], whereClause="Assignee.Username = '<username>' AND PermissionSet.IsOwnedByProfile = false")`.
+   An assignment grants the permission only when `IsActive` is true. `IsActive` false is an
+   assignment that is not in effect, such as a session-based permission set outside its session.
+   Check a directly assigned permission set with the same object and fields as the step 4
+   query that matches the permission, but replace the profile filter. Do not keep
+   `IsOwnedByProfile = true` or `Profile.Name` on that query, or it returns no rows and the
+   permission set is reported as granting nothing. An assignment with `PermissionSetGroupId`
+   set is a group, not a direct permission set: do not put its `PermissionSetId` through this
+   direct check. Use
+   `ParentId IN ('<permission set id>', ...)` (or `Id IN (...)` for a system permission). For a
+   **permission set group**, check the permission set the group owns, not its members: it holds
+   the group's combined permissions, and a muting permission set in the group removes
+   permissions its members grant, for the group's assignees only.
+   `soql_query(sObject="PermissionSet", fields=["Id"], whereClause="Type = 'Group' AND PermissionSetGroupId = '<group id>'")`
+   gives that permission set's id. Read the group's recalculation status:
+   `soql_query(sObject="PermissionSetGroup", fields=["DeveloperName", "Status"], whereClause="Id = '<group id>'")`.
+   The combined permission set is current only when `Status` is `Updated`. When it is
+   `Outdated`, `Updating`, or `Failed`, say so and do not treat that permission set as the
+   cause. `PermissionSetGroupComponent` lists the group's members and its muting permission set.
+6. **Which permission sets in the org would grant it.** Leave profiles out
+   (`Parent.IsOwnedByProfile = false` / `IsOwnedByProfile = false`).
+   - Field read or edit: the Discovery Cookbook's field-level security query, and read the
+     boolean named in step 3. Field read is also granted by View All Fields, which has no
+     `FieldPermissions` row, so also run
+     `soql_query(sObject="ObjectPermissions", fields=["Parent.Name", "Parent.Label", "PermissionsViewAllFields"], whereClause="SobjectType = '<Object>' AND Parent.IsOwnedByProfile = false AND PermissionsViewAllFields = true")`.
+     Each of those grants read on every field of the object, and not edit.
+   - Create, delete, or other object access: the cookbook's object query, with the permission
+     named in step 3 included in the selected fields.
+   - A system permission:
+     `soql_query(sObject="PermissionSet", fields=["Name", "Label", "<Permission field>"], whereClause="IsOwnedByProfile = false AND <Permission field> = true")`.
+7. **A field they still cannot see.** When the object and the field are both granted (or the
+   field has no field-level security) and the field still does not show, find the page layout
+   from the profile's assignment. Do not guess a layout name.
+   `profile_describe(profile="<profile>", permissionTypes=["layoutAssignments"], sObject="<Object>")`
+   returns `layoutAssignments`. Each entry's `layout` is the layout full name
+   (`Object-Layout Name`, for example `Account-Account Layout`). `recordType` is
+   `Object.RecordTypeName` (for example `Account.Business`), not the record type's label. The
+   entry with no `recordType` is the profile's default for the object. Match the record type in
+   the question to that value. When the question names no record type and more than one layout
+   is assigned, report each and do not pick one. Then
+   `metadata_read(type="Layout", fullNames=["<layout>"])` and see whether that layout contains
+   the field. Read only a layout named in those assignments.
+8. **Say what you found, in the terms of the question.** For each source you checked (their
+   profile, each permission set or group assigned to them, the page layout), say whether it
+   grants the permission, and which permission sets would. Name a cause only when the checks
+   show it; when they do not, say what you checked and that the cause is still open. Change
+   nothing. A fix is the Grant Capability workflow, once they ask for it.
 
 ### Revoke / Deactivate
 
@@ -376,8 +473,9 @@ SELECT Id, Username, Name FROM User WHERE Username = '<proposed>' OR Email = '<e
 
 ## Dependencies
 
-- **Cirra AI MCP Server** (required): `cirra_ai_init`, `soql_query`, `user_describe`, `user_create`,
-  `user_update`, `permission_set_assignments`, `permission_set_update`, `sobject_dml`, `link_build`.
+- **Cirra AI MCP Server** (required): `cirra_ai_init`, `soql_query`, `tooling_api_query`,
+  `user_describe`, `user_create`, `user_update`, `permission_set_assignments`,
+  `permission_set_update`, `profile_describe`, `metadata_read`, `sobject_dml`, `link_build`.
   Signatures: `../../shared/references/cirra-mcp-tools.md`.
 - **Web access** (recommended): to verify capability access models against current Salesforce docs.
 - **sf-metadata** (optional): for creating a new permission set when none exists.
