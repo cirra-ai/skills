@@ -824,6 +824,27 @@ pattern or root cause before reporting the fix as done.
 Never silently fix one occurrence while others remain. Surface what you found,
 what you fixed, and what you left alone.
 
+## ⛔ Finish the whole change, across every repository it needs
+
+**The work is done when the whole feature or fix works everywhere it shows. A
+boundary between repositories is not a place to stop.** When part of the
+change needs another file, another endpoint or another repository, that part
+is still your work: make it, in as many pull requests and repositories as it
+takes, and link those pull requests to each other. Leave a part out only when
+the user agreed to it, and then track it in an issue. Never raise a missing
+part for the first time after the work is reviewed and merged.
+
+This narrows "Fix all instances, not just one" above: a place that shows the
+same problem is not something to list as "left alone"; it is part of the work
+unless the user says otherwise.
+
+Past failure this rule exists to prevent (Nov 2026): a change made the access
+rules' Effective access panel explain a DevOps level that no rule decided
+("Follows Metadata"). The tool settings dialog showed the same unexplained
+level, read from a different cloud-app answer. It was left out because it
+needed a change in two repositories, and was mentioned only after both pull
+requests had merged, so the user had to ask for a second round.
+
 ## Learn from reviewer findings
 
 When Bugbot, Copilot, or a human reviewer flags an issue you should have
