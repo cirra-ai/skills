@@ -924,6 +924,12 @@ Patterns that have already burned review cycles:
 - `key={id || index}` when `id` is required in the type — dead fallback
 - `obj ?? {}` passed into a typed function — pass the fields you mean
 - `in` on a value that is not an object — `in` throws on null and primitives; guard with `typeof` / `instanceof` first
+- A step added before an existing flow — list every way that flow can end (done, failed, paused for an answer) and handle each; a rule copied from a sibling flow may cover only some
+- A link people click — build it from values you checked (`https://github.com/${repo}/pull/${number}`), never pass on a URL another process reported; a prefix check is not validation
+- A result parsed from a command's output — read the raw output, never the log copy; redaction masks long hex strings such as commit SHAs, so the log copy loses data
+- Folders and credentials a step creates — record each one as it is made and remove them all in `finally`, success or failure; a cleanup that names paths by hand misses the ones added later
+- A reused helper — read what it raises or returns on failure before you rely on it, so its errors name this flow's step, not the one it was written for
+- A limit (count, size, length) — check it before the step that cannot be undone (opening a pull request, pushing, deploying, sending a message), not after
 
 If you are not confident the code is correct, do not push. Investigate.
 
