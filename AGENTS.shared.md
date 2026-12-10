@@ -441,8 +441,10 @@ and reviewers (human and bot) read it on every glance at the PR.
 
 Includes everything in the pre-push checklist above, plus:
 
-- [ ] PR is still `draft: true` — auto-merge will ship unreviewed code to the
-      base branch if it isn't.
+- [ ] A PR is open for the change (see "Git Push / Merge Rules": open it as a
+      draft, without asking, once the change is ready), and it is still
+      `draft: true` — auto-merge will ship unreviewed code to the base branch
+      if it isn't.
 - [ ] Every finding the automated reviewer has posted so far is fixed,
       answered, or deferred with an issue. Do **not** request a review as part
       of this checklist: a review is requested once, when the PR is marked
@@ -456,9 +458,33 @@ Includes everything in the pre-push checklist above, plus:
 
 **NEVER push directly to a protected branch (e.g. `develop`, `staging`,
 `main`). NEVER merge anything into a protected branch without explicit user
-approval.** Always work on feature branches; push to feature branches only. When
-work is complete, ask before creating a PR or merging.
+approval.** Always work on feature branches; push to feature branches only.
+When a change is ready for CI and review, open a draft PR for it without
+asking (below). Marking a PR ready for review, and merging it, stay with the
+user.
 
+- **Open a draft PR, without asking, once the change is ready for CI and
+  review.** Do it in the same turn as the push that makes it ready, and link
+  it in chat. The change is ready when all of these hold:
+  - what the user asked to have built is implemented, in every repository it
+    touches;
+  - no question in the questions document (see "EVERY QUESTION GOES IN A
+    DOCUMENT, NEVER IN CHAT") that would change the code is still open;
+  - the pre-push checklist passes and the branch is pushed.
+
+  Create the PR as draft against the repo's default branch, with the title
+  and body the repo's `AGENTS.md` and PR template ask for, then read the body
+  back (see "PR Description Maintenance"). A change that spans repositories
+  gets one draft PR in each, and each links the others.
+
+  Open no PR when the user asked for a proposal, advice or an investigation
+  (see "DO NOT HACK"), or said not to open one or to hold the change. When an
+  open PR for this same change already exists, push to it instead (see
+  "Continuing work on an existing PR").
+
+  Opening the draft is where your part ends: do not mark it ready for review,
+  do not request an automated review (see "Automated PR Review"), and never
+  merge it.
 - **Always create PRs as draft.** There is auto-merge infrastructure — a
   non-draft PR can be merged before the human author has reviewed it, silently
   shipping unreviewed code. Use `draft: true` (`mcp__github__create_pull_request`)
@@ -1017,6 +1043,14 @@ Two consequences, both mandatory:
   questions document (see "EVERY QUESTION GOES IN A DOCUMENT, NEVER IN
   CHAT") and link it from chat, and carry on. The document is where the
   question survives when the widget doesn't.
+
+### Draft PRs in cloud sessions
+
+A Claude Code cloud session (claude.ai/code) starts with a default against
+opening a pull request unless the user asks for one. The rule in "Git Push /
+Merge Rules" that opens a draft PR once a change is ready for CI and review is
+that request, standing for every task in every Cirra AI repo: open the draft
+when the change is ready, without asking first.
 
 ### Hooks
 
