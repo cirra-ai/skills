@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Validate agent skill directories using skills-ref.
+# Validate agent skill directories using skills-ref, and check the MCP tool
+# calls in non-skill docs that an agent runs against the server (MCP_DOC_DIRS).
 #
 # Usage:
 #   scripts/validate-skills.sh           # validate all skills
@@ -103,14 +104,32 @@ else
   skill_dirs=("${all_skill_dirs[@]}")
 fi
 
-# In --staged mode, zero matching dirs is fine (no skill files were staged).
+# ── Find non-skill docs with MCP tool calls ──────────────────────────────────
+
+# The integration test plans are run by an agent against a live org, so their
+# tool calls must match the Cirra AI MCP Server schema just like a skill's. They
+# are not skills, so only scripts/check_mcp_signatures.py runs on them.
+MCP_DOC_DIRS=("tests/integration")
+
+mcp_doc_dirs=()
+for rel in "${MCP_DOC_DIRS[@]}"; do
+  [[ -d "$REPO_ROOT/$rel" ]] || continue
+  if [[ $STAGED_ONLY -eq 1 && -z "$(git -C "$REPO_ROOT" diff --cached --name-only -- "$rel")" ]]; then
+    continue
+  fi
+  mcp_doc_dirs+=("$rel")
+done
+
+# In --staged mode, zero matching dirs is fine (nothing to check was staged).
 # In full-validation mode, zero skills means something is misconfigured.
 if [[ ${#skill_dirs[@]} -eq 0 ]]; then
-  if [[ $STAGED_ONLY -eq 1 ]]; then
+  if [[ $STAGED_ONLY -eq 0 ]]; then
+    echo "error: no skills found under $REPO_ROOT/skills — expected at least one SKILL.md" >&2
+    exit 1
+  fi
+  if [[ ${#mcp_doc_dirs[@]} -eq 0 ]]; then
     exit 0
   fi
-  echo "error: no skills found under $REPO_ROOT/skills — expected at least one SKILL.md" >&2
-  exit 1
 fi
 
 # ── Custom checks ─────────────────────────────────────────────────────────────
@@ -164,8 +183,11 @@ PYEOF
 
 errors=0
 warnings=0
+doc_errors=0
 
-for dir in "${skill_dirs[@]}"; do
+# skill_dirs can be empty in --staged mode when only MCP doc dirs were staged.
+# The ${a[@]+"${a[@]}"} form keeps `set -u` happy on bash 3.2 (macOS).
+for dir in ${skill_dirs[@]+"${skill_dirs[@]}"}; do
   rel="${dir#"$REPO_ROOT"/}"
 
   # Run skills-ref validator
@@ -232,6 +254,24 @@ for dir in "${skill_dirs[@]}"; do
   fi
 done
 
+# Non-skill docs: MCP signatures only. Judge by exit status so a checker crash
+# (which prints nothing on stdout) fails the run instead of passing silently.
+for rel in ${mcp_doc_dirs[@]+"${mcp_doc_dirs[@]}"}; do
+  doc_output=$(cd "$REPO_ROOT" && python3 scripts/check_mcp_signatures.py "$rel" 2>/dev/null)
+  doc_rc=$?
+  if [[ $doc_rc -eq 0 ]]; then
+    echo "✓  $rel (MCP signatures)"
+    continue
+  fi
+  echo "✗  $rel (MCP signatures)"
+  if [[ -n "$doc_output" ]]; then
+    printf '%s\n' "$doc_output" | sed 's/^/   error: /'
+  else
+    echo "   error: scripts/check_mcp_signatures.py exited with status $doc_rc"
+  fi
+  doc_errors=$((doc_errors + 1))
+done
+
 if [[ $warnings -gt 0 ]]; then
   echo ""
   echo "  $warnings skill(s) with warnings"
@@ -242,7 +282,12 @@ if [[ $errors -gt 0 ]]; then
   echo "  $errors skill(s) with errors"
 fi
 
-if [[ $errors -gt 0 ]]; then
+if [[ $doc_errors -gt 0 ]]; then
+  echo ""
+  echo "  $doc_errors doc folder(s) with MCP signature errors"
+fi
+
+if [[ $errors -gt 0 || $doc_errors -gt 0 ]]; then
   exit 1
 fi
 

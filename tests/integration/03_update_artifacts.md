@@ -201,7 +201,7 @@ an inline error message component.
 
 **Command**: `/insert-data` (update operation)
 
-**Prompt**: Update all 10 CirraTest*Account*\* records: set AnnualRevenue to
+**Prompt**: Update all 10 `CirraTest_Account_*` records: set AnnualRevenue to
 double its current value and add " - Updated" to the Description.
 
 ```
@@ -259,7 +259,12 @@ sobject_dml(
 **Prompt**: Query updated Accounts to verify changes.
 
 ```
-soql_query(query="SELECT Id, Name, Industry, AnnualRevenue, Description FROM Account WHERE Name LIKE 'CirraTest_Account_%' OR Name LIKE 'CirraTest_Upsert_%' ORDER BY Name")
+soql_query(
+  sObject="Account",
+  fields=["Id", "Name", "Industry", "AnnualRevenue", "Description"],
+  whereClause="Name LIKE 'CirraTest_Account_%' OR Name LIKE 'CirraTest_Upsert_%'",
+  orderBy="Name"
+)
 ```
 
 | Check                                       | Expected                        | Result |

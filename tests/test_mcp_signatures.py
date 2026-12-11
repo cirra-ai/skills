@@ -7,6 +7,7 @@ below next to the real mistakes the checker must catch.
 
 from pathlib import Path
 
+import pytest
 from conftest import load_script
 
 checker = load_script("scripts/check_mcp_signatures.py")
@@ -70,6 +71,31 @@ def test_order_by_inside_where(tmp_path):
 def test_inline_code_span_is_scanned(tmp_path):
     out = messages(tmp_path, 'Use `soql_query(sObject="Account")` to list accounts.')
     assert out
+
+
+def test_tooling_dml_delete_with_records(tmp_path):
+    # Shipped in tests/integration/99_cleanup.md; the server schema has no `records`.
+    out = messages(tmp_path, fenced('tooling_api_dml(operation="delete", sObject="ApexClass", records=[{"Id": "01p"}])'))
+    assert any("tooling_api_dml" in m and "`records=`" in m for m in out)
+
+
+def test_paren_inside_string_does_not_hide_the_call(tmp_path):
+    # An unmatched "(" in an Apex Body used to unbalance extraction, so the call
+    # was skipped and its bad `records=` never reported.
+    code = """tooling_api_dml(operation="insert", sObject="ApexClass", records=[{"Body": "public class X { String token = '('; }"}])"""
+    out = messages(tmp_path, fenced(code))
+    assert any("tooling_api_dml" in m and "`records=`" in m for m in out)
+
+
+def test_paren_inside_where_clause_does_not_hide_the_call(tmp_path):
+    code = """soql_query(sObject="Case", fields=["Id"], whereClause="Subject LIKE '%:)%'", query="x")"""
+    out = messages(tmp_path, fenced(code))
+    assert any("no `query=`" in m for m in out)
+
+
+def test_tooling_dml_with_record_ids(tmp_path):
+    out = messages(tmp_path, fenced('tooling_api_dml(operation="delete", sObject="ApexClass", recordIds=["01p"])'))
+    assert any("tooling_api_dml" in m and "`recordIds=`" in m for m in out)
 
 
 def test_bulk_filter_without_set(tmp_path):
@@ -168,6 +194,12 @@ def test_tool_names_in_other_tools_are_ignored(tmp_path):
     assert messages(tmp_path, fenced('bulk_query(sObject="Account", fields=["Id"])')) == []
 
 
+def test_tooling_dml_single_record_passes(tmp_path):
+    code = """tooling_api_dml(operation="insert", sObject="ApexClass", record={"Name": "X", "Body": "records = new List<Account>();"})
+tooling_api_dml(operation="delete", sObject="ApexClass", recordId="01p")"""
+    assert messages(tmp_path, fenced(code)) == []
+
+
 def test_bulk_update_by_filter_passes(tmp_path):
     code = """bulk_dml(
   operation="update",
@@ -202,9 +234,12 @@ def test_operation_text_inside_a_value_passes(tmp_path):
 # ── The repo itself must be clean ─────────────────────────────────────────────
 
 
-def test_skills_tree_is_clean():
+# tests/integration/ holds the agent-run integration test plans; their calls go to
+# the live server just like a skill's, so they are held to the same schema.
+@pytest.mark.parametrize("tree", ["skills", "tests/integration"])
+def test_tree_is_clean(tree):
     found = []
-    for md in sorted((REPO_ROOT / "skills").rglob("*.md")):
+    for md in sorted((REPO_ROOT / tree).rglob("*.md")):
         if "__pycache__" in md.parts:
             continue
         found.extend(str(f) for f in checker.check_file(md))
