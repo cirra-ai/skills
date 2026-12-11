@@ -162,7 +162,8 @@ After testing, clean up in reverse order:
 1. sf-data   → delete test records (children before parents)
 2. sf-flow   → deactivate or remove the test flow (metadata_update / metadata_delete)
 3. sf-apex   → remove temporary classes/triggers (tooling_api_dml delete / metadata_delete)
-4. sf-metadata → remove temporary fields/objects (metadata_delete)
+4. sf-metadata → remove temporary fields/objects (metadata_delete; repeat with confirmDelete=true
+   only after the user approves, having seen what uses them)
 ```
 
 **Cleanup command:**

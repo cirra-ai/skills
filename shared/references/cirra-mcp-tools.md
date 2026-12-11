@@ -206,10 +206,31 @@ Tooling objects. For `TraceFlag` prefer `LogType = USER_DEBUG`.
 | `metadata_read`     | `type`, `fullNames`                         | `format` = `json` (default), `xml` (retrieve files) or `source` (DX source files). Reading a parent (`CustomObject:Obj`) returns its children                                                                                          |
 | `metadata_create`   | `type`, `metadata` (array)                  | Each record needs `fullName`. **Not for CustomField** — use `sobject_field_create` so FLS is granted                                                                                                                                   |
 | `metadata_update`   | `type` + `metadata` or `fullName` + `patch` | `metadata` **replaces the whole component** for ApprovalProcess, Layout, Flow, StandardValueSet, GlobalValueSet: read, merge, resend — or use `patch` (JSON Patch, applied server-side). `upsert=true` for Flows creates a new version |
-| `metadata_delete`   | `type`, `fullNames`                         |                                                                                                                                                                                                                                        |
+| `metadata_delete`   | `type`, `fullNames`                         | Destructive. `CustomField` and `CustomObject` also take `confirmDelete`: see below                                                                                                                                                     |
 
 JSON Patch paths may address array children by `name` or `fullName`
 (`/decisions/My_Decision`, `/fields/My_Field__c`); numeric indices always work.
+
+### Deleting a field or an object: `confirmDelete`
+
+A `metadata_delete` call for `CustomField` or `CustomObject` without
+`confirmDelete` **deletes nothing**. It returns `DELETE_NOT_CONFIRMED` with the
+components that use each item: reports, flows, Apex classes and others. A
+report that groups by a field loses that grouping when the field goes.
+
+1. Call `metadata_delete` without `confirmDelete`. This is the usage check.
+2. Show the user what uses each item, and ask whether to delete it anyway.
+3. Only after the user approves, repeat the same call with `confirmDelete=true`.
+
+```
+metadata_delete(type="CustomField", fullNames=["Account.Old_Field__c"])
+# -> DELETE_NOT_CONFIRMED, with what uses Account.Old_Field__c; the user approves
+metadata_delete(type="CustomField", fullNames=["Account.Old_Field__c"], confirmDelete=true)
+```
+
+Never set `confirmDelete` on your own, for example to save a call. Set it on
+the first call only when the user explicitly asked to delete the items whatever
+uses them. Do not pass it for other metadata types.
 
 ---
 

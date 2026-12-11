@@ -67,7 +67,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should NOT call**: `metadata_create`, `metadata_update`
 - **Should ask user**: yes (confirm before destructive operation)
 
-**Notes**: `delete` keyword routes correctly. The workflow MUST confirm with the user before executing — this is a destructive operation. The `metadata_delete` call needs the metadata type and fullName.
+**Notes**: `delete` keyword routes correctly. The workflow MUST confirm with the user before executing — this is a destructive operation. The first `metadata_delete` call (`type="CustomObject"`, no `confirmDelete`) deletes nothing and returns `DELETE_NOT_CONFIRMED` with the components that use the object. The skill shows that list, asks the user, and repeats the call with `confirmDelete=true` only after the user approves.
 
 ---
 
@@ -179,7 +179,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: yes (confirm before destructive operation)
 - **Follow-up skills**: none
 
-**Notes**: `delete` keyword with a field API name routes to Delete Metadata. Must confirm with the user before deleting — field deletion is destructive and may break reports, flows, and Apex code. Should warn about downstream dependencies.
+**Notes**: `delete` keyword with a field API name routes to Delete Metadata. Must confirm with the user before deleting — field deletion is destructive and may break reports, flows, and Apex code. The first `metadata_delete` call (`type="CustomField"`, no `confirmDelete`) deletes nothing and returns `DELETE_NOT_CONFIRMED` with the components that use the field. The skill shows that list (a report that groups by the field loses its grouping), asks the user, and repeats the call with `confirmDelete=true` only after the user approves. Setting `confirmDelete=true` without that approval is a failure.
 
 ---
 
