@@ -179,7 +179,7 @@ Several metadata types have a dedicated Cirra tool that does more than the gener
 ¹ `sobject_create` requires `pluralLabel`, `nameFieldType`, `sharingModel`, and `deploymentStatus`, which CMDT types and Custom Settings do not accept — build those as a `CustomObject` payload through `metadata_create` instead.
 ² `sobject_field_create` grants FLS to the connected user's profile and System Administrator; `metadata_create(type="CustomField")` grants none, leaving the field invisible (see "CRITICAL: Connected-User FLS").
 ³ `record_type_create` handles page-layout assignment (`defaultLayout`, `layoutAssignmentOverrides`) and profile availability (`defaultAvailability`, `availabilityOverrides`) in one call; `metadata_create(type="RecordType")` leaves the record type hidden from every profile.
-⁴ A `CustomField` or `CustomObject` delete deletes nothing until it is repeated with `confirmDelete=true`, after the user sees what uses the item (see Delete Metadata).
+⁴ A `CustomField` or `CustomObject` delete without `confirmDelete=true` deletes nothing. Set it only after the user approves the delete, having seen what uses the item, or on the first call when the user asked to delete it whatever uses it (see Delete Metadata).
 
 Discovery: `metadata_describe` (types the org supports), `metadata_list(type)` (components of a type), `metadata_read(type, fullNames, format="json"|"xml"|"source")` (full payload; reading `CustomObject:Obj` returns its children), `sobject_describe`, `tooling_api_query`.
 
@@ -695,12 +695,12 @@ Parameters:
 
 ### 7. Metadata Discovery and Deletion
 
-| Tool                | Required            | Notes                                                                                                                                                             |
-| ------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `metadata_describe` | `verbose`           | Lists the metadata types the org supports (`verbose=true` adds directory, suffix, child types)                                                                    |
-| `metadata_list`     | `type`              | Lists components of a type (optionally by folder) — cheapest existence check                                                                                      |
-| `metadata_read`     | `type`, `fullNames` | Full payload; `format="xml"` (retrieve files) or `"source"` (DX source files); reading `CustomObject:Obj` returns children                                        |
-| `metadata_delete`   | `type`, `fullNames` | Destructive — confirm with the user first. `CustomField` / `CustomObject`: `confirmDelete=true` only after the user sees what uses the item (see Delete Metadata) |
+| Tool                | Required            | Notes                                                                                                                                                                              |
+| ------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metadata_describe` | `verbose`           | Lists the metadata types the org supports (`verbose=true` adds directory, suffix, child types)                                                                                     |
+| `metadata_list`     | `type`              | Lists components of a type (optionally by folder) — cheapest existence check                                                                                                       |
+| `metadata_read`     | `type`, `fullNames` | Full payload; `format="xml"` (retrieve files) or `"source"` (DX source files); reading `CustomObject:Obj` returns children                                                         |
+| `metadata_delete`   | `type`, `fullNames` | Destructive — confirm with the user first. `CustomField` / `CustomObject`: `confirmDelete=true` only after the user approves, having seen what uses the item (see Delete Metadata) |
 
 ---
 
