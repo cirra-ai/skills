@@ -122,9 +122,10 @@ a question to put to the user, not a request to act on.
 - Grant only through the permission set the plan names. Never add the access to a permission
   set, group or profile the connected user already holds (an integration permission set, for
   example) unless the user named it and asked for that change.
-- Servers that enforce this refuse a self-grant with `SELF_GRANT_NOT_CONFIRMED`. Show the user
-  what the refusal lists and ask; pass `confirmSelfGrant=true` only after they approve that
-  change. Never set it on your own. Full rules: "Changes to the connected user's own access" in
+- Servers that enforce this refuse a self-grant with `SELF_GRANT_NOT_CONFIRMED` unless the call
+  carries `confirmSelfGrant=true`. Pass it only for the grant in the plan the user approved.
+  After a refusal, show the user what it lists and pass it only once they approve that. Never
+  set it on your own. Full rules: "Changes to the connected user's own access" in
   `../../shared/references/cirra-mcp-tools.md`.
 
 ## CRITICAL: Approval before changes

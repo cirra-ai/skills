@@ -39,7 +39,7 @@ ALLOW_MARKER = "mcp-signatures: allow"
 
 FENCE_RE = re.compile(r"^(```|~~~)")
 CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml|bulk_dml)\s*\(")
-KWARG_RE = re.compile(r"(?<![\w.])(\w+)\s*=")
+KWARG_RE = re.compile(r"\s*(\w+)\s*=(?!=)")
 
 
 class Finding:
@@ -80,12 +80,27 @@ def _code_regions(text: str) -> list[tuple[int, str]]:
 
 
 def _extract_call(code: str, start: int) -> tuple[str, int] | None:
-    """Given index of the opening paren, return (argument text, end index)."""
+    """Given index of the opening paren, return (argument text, end index).
+
+    Parentheses inside quoted strings (``whereClause="Name LIKE '%)%'"``) do not
+    open or close the call.
+    """
     depth = 0
+    quote: str | None = None
+    escaped = False
     i = start
     while i < len(code):
         ch = code[i]
-        if ch == "(":
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "(":
             depth += 1
         elif ch == ")":
             depth -= 1
@@ -95,19 +110,23 @@ def _extract_call(code: str, start: int) -> tuple[str, int] | None:
     return None
 
 
-def _kwargs(args: str) -> set[str]:
-    """Return the top-level keyword-argument names in a call's argument text.
+def _top_level_args(args: str) -> dict[str, str]:
+    """Return the top-level keyword arguments of a call as ``{name: value text}``.
 
-    Skips anything inside quoted strings (so `whereClause="Name LIKE '%query=%'"`
-    does not yield a `query` kwarg) and inside dict/list literals (so record
-    keys are not mistaken for kwargs).
+    Splits only on commas outside quoted strings and outside ``()``, ``[]`` and
+    ``{}``, so `whereClause="Name LIKE '%query=%'"` does not yield a `query`
+    argument, record keys are not mistaken for arguments, and text such as
+    ``operation='update'`` inside another argument's value is not read as the
+    call's own ``operation``. Quoted values are returned without their quotes.
     """
-    flat: list[str] = []
+    parts: list[str] = []
+    buf: list[str] = []
     depth = 0
     quote: str | None = None
     escaped = False
     for ch in args:
         if quote:
+            buf.append(ch)
             if escaped:
                 escaped = False
             elif ch == "\\":
@@ -117,15 +136,32 @@ def _kwargs(args: str) -> set[str]:
             continue
         if ch in "\"'":
             quote = ch
-            flat.append(" ")  # keep token boundaries intact
-            continue
-        if ch in "[{":
+        elif ch in "([{":
             depth += 1
-        elif ch in "]}":
+        elif ch in ")]}":
             depth -= 1
-        elif depth == 0:
-            flat.append(ch)
-    return {m.group(1) for m in KWARG_RE.finditer("".join(flat))}
+        elif ch == "," and depth == 0:
+            parts.append("".join(buf))
+            buf = []
+            continue
+        buf.append(ch)
+    parts.append("".join(buf))
+
+    found: dict[str, str] = {}
+    for part in parts:
+        m = KWARG_RE.match(part)
+        if not m:
+            continue
+        value = part[m.end() :].strip()
+        if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+            value = value[1:-1]
+        found[m.group(1)] = value
+    return found
+
+
+def _kwargs(args: str) -> set[str]:
+    """Return the top-level keyword-argument names in a call's argument text."""
+    return set(_top_level_args(args))
 
 
 def _allowed(lines: list[str], line_no: int) -> bool:
@@ -138,9 +174,10 @@ def _allowed(lines: list[str], line_no: int) -> bool:
     return False
 
 
-def _check_bulk_filter(path: Path, line_no: int, args: str, kw: set[str]) -> list[Finding]:
+def _check_bulk_filter(path: Path, line_no: int, top: dict[str, str]) -> list[Finding]:
     """Check the update-by-filter parameters of one ``bulk_dml`` call."""
     findings: list[Finding] = []
+    kw = set(top)
     has_where, has_set = "whereClause" in kw, "set" in kw
     if has_where != has_set:
         missing = "set" if has_where else "whereClause"
@@ -151,11 +188,9 @@ def _check_bulk_filter(path: Path, line_no: int, args: str, kw: set[str]) -> lis
         findings.append(
             Finding(path, line_no, "bulk_dml: `expectedCount=` only runs an update by filter (`whereClause=` + `set=`)")
         )
-    op = re.search(r"operation\s*=\s*['\"](\w+)['\"]", args)
-    if (has_where or has_set) and op and op.group(1) != "update":
-        findings.append(
-            Finding(path, line_no, f"bulk_dml: update by filter is `update` only, not `{op.group(1)}`")
-        )
+    op = top.get("operation")
+    if (has_where or has_set) and op and op != "update":
+        findings.append(Finding(path, line_no, f"bulk_dml: update by filter is `update` only, not `{op}`"))
     return findings
 
 
@@ -173,11 +208,12 @@ def check_file(path: Path) -> list[Finding]:
             line_no = region_start + code.count("\n", 0, m.start())
             if _allowed(lines, line_no):
                 continue
-            kw = _kwargs(args)
+            top = _top_level_args(args)
+            kw = set(top)
             if "orgAlias" in kw:
                 findings.append(Finding(path, line_no, f"{tool}: no `orgAlias=` parameter; use `sf_user=`"))
-            where = re.search(r"whereClause\s*=\s*(['\"])(.*?)\1", args, re.S)
-            if where and re.search(r"\b(ORDER BY|LIMIT|GROUP BY)\b", where.group(2), re.I):
+            where = top.get("whereClause", "")
+            if re.search(r"\b(ORDER BY|LIMIT|GROUP BY)\b", where, re.I):
                 findings.append(
                     Finding(path, line_no, f"{tool}: ORDER BY/LIMIT/GROUP BY belong in orderBy=/limit=/groupBy=, not whereClause")
                 )
@@ -193,13 +229,13 @@ def check_file(path: Path) -> list[Finding]:
                     if required not in kw:
                         findings.append(Finding(path, line_no, f"{tool}: missing required `{required}=`"))
             elif tool == "sobject_dml":
-                op = re.search(r"operation\s*=\s*['\"](\w+)['\"]", args)
-                if op and op.group(1) == "delete" and "records" in kw:
+                op = top.get("operation")
+                if op == "delete" and "records" in kw:
                     findings.append(Finding(path, line_no, "sobject_dml delete: use `recordIds=`, not `records=`"))
-                if op and op.group(1) == "create":
+                if op == "create":
                     findings.append(Finding(path, line_no, "sobject_dml: operation is `insert`, not `create`"))
             elif tool == "bulk_dml":
-                findings.extend(_check_bulk_filter(path, line_no, args, kw))
+                findings.extend(_check_bulk_filter(path, line_no, top))
     return findings
 
 

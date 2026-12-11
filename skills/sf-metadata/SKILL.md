@@ -251,7 +251,7 @@ MATCH_DEFINITION_ERROR: Your organization doesn't have access to the following f
 
 - Tell the user which field (or object, or permission) is missing, on which profile or permission set, and what the grant would be. Ask, and end your turn.
 - Grant exactly that, on the profile or permission set the user named. Never add access to another permission set, group or profile the connected user holds: everyone who holds it gets the access too.
-- Servers that enforce this refuse the grant with `SELF_GRANT_NOT_CONFIRMED`. Show the user what the refusal lists; pass `confirmSelfGrant=true` only after they approve that change. Never set it on your own. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
+- Servers that enforce this refuse the grant with `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`. Pass it only for the grant the user approved in the first step. After a refusal, show the user what it lists and pass it only once they approve that. Never set it on your own. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
 - `sobject_field_create` granting FLS on a field it creates is part of creating that field, which the user asked for. It is not a separate grant.
 
 ---

@@ -261,9 +261,12 @@ permission set.
   name.** Everyone who holds it gets the access too.
 - **`confirmSelfGrant`.** Servers that enforce this refuse a self-grant with
   `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`.
-  Set it only when the user explicitly asked for that change to the connected
-  user's access, or approved it after you showed them what the refusal lists.
-  Never set it on your own, for example to get past an error. A server that
+  Set it only for a change the user approved, in one of two ways: they asked
+  for this change to the connected user's access and approved the plan that
+  names it; or a `SELF_GRANT_NOT_CONFIRMED` refusal listed it, you showed them
+  that list, and they approved it. A request for something else (a data load,
+  a layout change) is not approval of a grant it turns out to need. Never set
+  it on your own, for example to get past an error. A server that
   does not list `confirmSelfGrant` does not check this; the rule above still
   applies.
 

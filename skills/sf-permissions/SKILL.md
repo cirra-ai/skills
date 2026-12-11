@@ -111,7 +111,7 @@ All permission operations go through MCP tools regardless of mode. The mode dete
 
 **CRITICAL**: Always call `cirra_ai_init()` FIRST before any Cirra AI operations! Every write (create, patch, assign, delete) must be presented as a plan and explicitly approved by the user before it runs.
 
-**CRITICAL: the connected user's own access.** The connected user is the Salesforce user the Cirra AI connection runs as, often an integration user. Change a permission set, group or profile it holds, or assign it a permission set, only when the user asked for that change. Never do it to get another task past an access error. When the plan touches the connected user's access, say so in plain words. Servers that enforce this refuse such a change with `SELF_GRANT_NOT_CONFIRMED`; pass `confirmSelfGrant=true` only after the user approves the change the refusal lists. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
+**CRITICAL: the connected user's own access.** The connected user is the Salesforce user the Cirra AI connection runs as, often an integration user. Change a permission set, group or profile it holds, or assign it a permission set, only when the user asked for that change. Never do it to get another task past an access error. When the plan touches the connected user's access, say so in plain words. Servers that enforce this refuse such a change with `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`. Pass it only for the change in the plan the user approved, or for what a refusal lists once they approve it; never on your own. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
 
 ---
 

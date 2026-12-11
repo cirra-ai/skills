@@ -134,12 +134,20 @@ the user's file), update by filter does not apply: use the Mass update
 pattern below.
 
 **Server without update by filter.** If the `bulk_dml` tool does not list
-`whereClause`, `set` and `expectedCount`, the server does not support it. Then
-the records have to be named one by one: `bulk_query` the IDs and pass
-`records=[{"Id": ..., <field>: <value>}, ...]`. Every ID passes through the
-conversation, so say so, and how many, when you ask for approval. If the user
-would rather not, they can export the IDs, add the new values and upload the
-CSV to an empty `update` job.
+`whereClause`, `set` and `expectedCount`, the server does not support it, and
+the records have to be named one by one. Do not query any IDs yet:
+
+1. Count the matches:
+   `soql_query(sObject="Contact", fields=["COUNT(Id) total"], whereClause="MailingCountry = 'NL' AND Region__c = null")`.
+   It returns a number, not IDs.
+2. Tell the user the count and the two ways to go on, and ask which. End your
+   turn.
+   - The IDs pass through the conversation: `bulk_query` the IDs, then
+     `bulk_dml(operation="update", records=[{"Id": ..., <field>: <value>}, ...])`.
+   - Nothing passes through the conversation: the user exports the records
+     themselves, adds the new values, and uploads the CSV to an empty `update`
+     job (`bulk_dml(operation="update", sObject="Contact")`).
+3. Query the IDs only after they choose the first.
 
 ### Delete / hardDelete by ID
 

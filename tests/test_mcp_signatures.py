@@ -99,6 +99,23 @@ def test_bulk_filter_with_limit_inside_where(tmp_path):
     assert any("not whereClause" in m for m in out)
 
 
+def test_paren_inside_string_does_not_end_the_call(tmp_path):
+    # An unbalanced "(" inside the filter must not hide the missing `set=`.
+    code = 'bulk_dml(operation="update", sObject="Account", whereClause="Name LIKE \'%(%\'")'
+    out = messages(tmp_path, fenced(code))
+    assert any("add `set=`" in m for m in out)
+
+
+def test_operation_text_inside_a_value_is_not_the_operation(tmp_path):
+    # `operation='update'` inside `set` must not mask the real `operation="delete"`.
+    code = (
+        'bulk_dml(set={"Description": "operation=\'update\'"}, whereClause="Id != null", '
+        'operation="delete", sObject="Account")'
+    )
+    out = messages(tmp_path, fenced(code))
+    assert any("not `delete`" in m for m in out)
+
+
 # ── Benign shapes it must accept ──────────────────────────────────────────────
 
 
@@ -165,6 +182,21 @@ def test_bulk_update_by_filter_passes(tmp_path):
 def test_bulk_dml_without_filter_passes(tmp_path):
     assert messages(tmp_path, fenced('bulk_dml(operation="delete", sObject="Account", recordIds=["001"])')) == []
     assert messages(tmp_path, fenced('bulk_dml(jobId="buw_123", abort=true)')) == []
+
+
+def test_paren_inside_string_passes(tmp_path):
+    code = 'bulk_dml(operation="update", sObject="Account", whereClause="Name LIKE \'%)%\'", set={"Industry": "Retail"})'
+    assert messages(tmp_path, fenced(code)) == []
+    code = 'soql_query(sObject="Account", fields=["Id"], whereClause="Name LIKE \'%)%\'")'
+    assert messages(tmp_path, fenced(code)) == []
+
+
+def test_operation_text_inside_a_value_passes(tmp_path):
+    code = (
+        'bulk_dml(set={"Description": "operation=\'delete\'"}, whereClause="Id != null", '
+        'operation="update", sObject="Account")'
+    )
+    assert messages(tmp_path, fenced(code)) == []
 
 
 # ── The repo itself must be clean ─────────────────────────────────────────────
