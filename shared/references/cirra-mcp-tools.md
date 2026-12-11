@@ -289,9 +289,7 @@ permission set.
 - **A call fails for lack of access** (`INVALID_FIELD` on a field that is in
   the schema, `INVALID_FIELD_FOR_INSERT_UPDATE`,
   `INSUFFICIENT_ACCESS_OR_READONLY`, or `bulk_dml` refusing the job with
-  `CSV_FLS_HIDDEN_COLUMNS` or `CSV_NOT_WRITABLE_COLUMNS`): stop. Tell the user which object, field or permission is missing
-  and which user lacks it, and ask what they want. Do not grant it as a step
-  of the task that failed.
+  `CSV_FLS_HIDDEN_COLUMNS` or `CSV_NOT_WRITABLE_COLUMNS`): Tell the user which access is missing and which Salesforce user lacks it, and ask what they want to do next. Do not grant the access to finish the task. That covers an object, a field or a system permission.
 - **Never add access to a permission set, group or profile the user did not
   name.** Everyone who holds it gets the access too.
 - **The user's approval is the only guard.** No tool takes an argument that
