@@ -58,14 +58,23 @@ These have broken published skills. Verify every one before pushing a skill chan
    under `tests/integration/`.
 
    **This one is enforced.** `scripts/validate-skills.sh` runs `scripts/check_mcp_signatures.py`
-   on every skill and on `tests/integration/` (fenced blocks and inline code spans only). To
-   check a tree yourself:
+   on every skill, on `tests/integration/` and on `shared/references/` (Markdown fenced blocks
+   and inline code spans, plus whole `.apex`/`.soql` templates; skill copies of
+   `shared/references/` are skipped). It also checks every call against the server's live,
+   public tool catalog (`GET /v1/mcp/tools`): unknown tools and parameters, missing required
+   parameters, values outside an enum. Build for the **develop** server: CI checks pull
+   requests against develop; the `Publish Skill` / `Publish All` workflows check against prod
+   and refuse to publish a call prod does not support yet. To check a tree yourself:
 
    ```sh
-   python3 scripts/check_mcp_signatures.py                     # skills/
-   python3 scripts/check_mcp_signatures.py tests/integration   # integration test plans
-   python3 scripts/check_mcp_signatures.py skills/sf-data
+   python3 scripts/check_mcp_signatures.py --server develop                     # skills/
+   python3 scripts/check_mcp_signatures.py --server develop tests/integration   # integration test plans
+   python3 scripts/check_mcp_signatures.py --server prod skills shared/references   # the publish gate
+   python3 scripts/check_mcp_signatures.py skills/sf-data                       # static checks only, offline
    ```
+
+   Offline, `bash scripts/validate-skills.sh --offline-ok` warns and runs the static checks
+   only; the pre-commit hook does this.
 
    For an example that shows a wrong call on purpose, put `mcp-signatures: allow` in an HTML
    comment on the line above it.

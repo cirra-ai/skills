@@ -217,7 +217,7 @@ for (AggregateResult ar : oppResults) {
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- CIRRA AI MCP USAGE
 -- ═══════════════════════════════════════════════════════════════════════════════
--- soql_query(query="SELECT Industry, COUNT(Id) RecordCount, SUM(AnnualRevenue) TotalRevenue FROM Account WHERE Industry != null GROUP BY Industry ORDER BY SUM(AnnualRevenue) DESC") via Cirra AI MCP
+-- soql_query(sObject="Account", fields=["Industry", "COUNT(Id) RecordCount", "SUM(AnnualRevenue) TotalRevenue"], whereClause="Industry != null", groupBy="Industry", orderBy="SUM(AnnualRevenue) DESC") via Cirra AI MCP
 --
 -- NOTE: Aggregate queries do NOT work with bulk export
 -- Use soql_query via Cirra AI MCP for aggregate results

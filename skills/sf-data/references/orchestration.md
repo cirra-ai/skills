@@ -61,7 +61,7 @@ exercises it:
 
 ```
 1. sf-apex   → tooling_api_dml / metadata_create: trigger + handler class
-2. sf-flow   → metadata_create(type="Flow"): record-triggered flow, then activate
+2. sf-flow   → metadata_create(type="Flow", metadata=[...]): record-triggered flow, then activate
 3. sf-data   ◀── seed records now — triggers and flows fire on insert
 4. run_tests → Apex / Flow tests confirm behaviour
 ```

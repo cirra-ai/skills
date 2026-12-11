@@ -116,6 +116,7 @@ metadata_update(
       {"layout": "Invoice__c-Invoice Layout", "recordType": "Invoice__c.Standard"}
     ]
   }],
+  upsert=False,
   sf_user="<sf_user>"
 )
 ```

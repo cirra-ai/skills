@@ -23,10 +23,33 @@ Checks (all inside Markdown under the given roots, default ``skills/``):
 9. ``tooling_api_dml(...)`` called with ``records=`` / ``recordIds=``. It handles one
    record: ``record=`` for insert/update/upsert, ``recordId=`` for delete.
 
-Only fenced code blocks and inline code spans are scanned, since prose never
-carries a literal call. Put ``<!-- mcp-signatures: allow -->`` on the line
+With ``--server develop`` or ``--server prod`` the calls are also checked against that
+server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
+
+10. A call to, or an inline-code mention of, a tool the server does not have (for
+    example ``connect_rest``, which was removed, or a develop-only tool on prod).
+11. A keyword argument the tool's schema does not define.
+12. A required parameter that is left out of a call in a fenced code block. Inline
+    code in prose (`` `metadata_read(type, fullNames)` ``) is shorthand, and a call
+    with ``...`` in its arguments is a sketch, so neither is held to this rule.
+13. A quoted literal outside a parameter's ``enum`` (placeholders such as
+    ``"[operation]"`` are skipped).
+
+CI checks pull requests against ``develop``; the publish workflows check against
+``prod``. If the catalog cannot be fetched the run fails (exit 2), unless
+``--offline-ok`` is given, in which case only the static checks run. ``--catalog-dir``
+caches the catalogs (or supplies fixture copies): ``<dir>/<server>.json`` is used when
+present and written after a fetch.
+
+In Markdown only fenced code blocks and inline code spans are scanned, since prose
+never carries a literal call. Apex and SOQL templates (``*.apex``, ``*.soql``) carry
+their example calls in comments, so the whole file is scanned. Put ``<!-- mcp-signatures: allow -->`` on the line
 above a call (or above the opening fence, for the first call in a block) to opt
 out, e.g. for an example that shows the *wrong* call on purpose.
+
+A copy of a ``shared/references/`` file inside a skill (``skills/<name>/references/``)
+is skipped: ``scripts/sync-plugin-skills.sh`` generates it, so the ``shared/`` original
+is the one to check.
 
 Exit status is 1 when any finding is reported, so the script doubles as a CI check.
 """
@@ -34,13 +57,38 @@ Exit status is 1 when any finding is reported, so the script doubles as a CI che
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 QUERY_TOOLS = ("soql_query", "tooling_api_query")
 ALLOW_MARKER = "mcp-signatures: allow"
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Public tool catalogs of the Cirra AI MCP Server (no key needed).
+CATALOG_URLS = {
+    "develop": "https://api-dev.cirra.ai/v1/mcp/tools",
+    "prod": "https://api.cirra.ai/v1/mcp/tools",
+}
+# Registered by the MCP server itself, so they are not in the catalog.
+LOCAL_TOOLS = frozenset({"logout"})
+# Removed from the server. Listed so a call to one is still recognized as a tool call
+# (and flagged) once neither catalog has it any more.
+RETIRED_TOOLS = frozenset({"connect_rest"})
+USER_AGENT = "cirra-skills-schema-check"
+FETCH_TIMEOUT = 30
+# A literal starting with one of these is a placeholder, not a value.
+PLACEHOLDER_START = ("[", "<", "{")
+# One quoted string and nothing else (``"json"|"xml"`` is a list of choices, not a literal).
+LITERAL_RE = re.compile(r"""^(["'])((?:\\.|(?!\1).)*)\1$""", re.S)
+
+# Files scanned when a directory is given: Markdown, plus the Apex/SOQL templates
+# whose comments show the Cirra AI call to run them with.
+SCANNED_SUFFIXES = (".md", ".apex", ".soql")
 FENCE_RE = re.compile(r"^(```|~~~)")
 CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml|bulk_dml|tooling_api_dml)\s*\(")
 KWARG_RE = re.compile(r"\s*(\w+)\s*=(?!=)")
@@ -56,9 +104,9 @@ class Finding:
         return f"{self.path}:{self.line}: {self.message}"
 
 
-def _code_regions(text: str) -> list[tuple[int, str]]:
-    """Return (start_line_number, code_text) for every fenced block and inline span."""
-    regions: list[tuple[int, str]] = []
+def _code_regions_typed(text: str) -> list[tuple[int, str, bool]]:
+    """Return (start_line_number, code_text, is_inline_span) for every code region."""
+    regions: list[tuple[int, str, bool]] = []
     lines = text.split("\n")
     in_fence = False
     fence_start = 0
@@ -66,7 +114,7 @@ def _code_regions(text: str) -> list[tuple[int, str]]:
     for i, line in enumerate(lines, start=1):
         if FENCE_RE.match(line.strip()):
             if in_fence:
-                regions.append((fence_start, "\n".join(buf)))
+                regions.append((fence_start, "\n".join(buf), False))
                 buf = []
                 in_fence = False
             else:
@@ -77,10 +125,15 @@ def _code_regions(text: str) -> list[tuple[int, str]]:
             buf.append(line)
         else:
             for m in re.finditer(r"`([^`\n]+)`", line):
-                regions.append((i, m.group(1)))
+                regions.append((i, m.group(1), True))
     if in_fence and buf:
-        regions.append((fence_start, "\n".join(buf)))
+        regions.append((fence_start, "\n".join(buf), False))
     return regions
+
+
+def _code_regions(text: str) -> list[tuple[int, str]]:
+    """Return (start_line_number, code_text) for every fenced block and inline span."""
+    return [(line, code) for line, code, _ in _code_regions_typed(text)]
 
 
 def _extract_call(code: str, start: int) -> tuple[str, int] | None:
@@ -123,6 +176,16 @@ def _top_level_args(args: str) -> dict[str, str]:
     ``operation='update'`` inside another argument's value is not read as the
     call's own ``operation``. Quoted values are returned without their quotes.
     """
+    found: dict[str, str] = {}
+    for name, value in _top_level_args_raw(args).items():
+        if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+            value = value[1:-1]
+        found[name] = value
+    return found
+
+
+def _top_level_args_raw(args: str) -> dict[str, str]:
+    """Like ``_top_level_args`` but values keep their quotes, so a literal is recognizable."""
     parts: list[str] = []
     buf: list[str] = []
     depth = 0
@@ -156,10 +219,7 @@ def _top_level_args(args: str) -> dict[str, str]:
         m = KWARG_RE.match(part)
         if not m:
             continue
-        value = part[m.end() :].strip()
-        if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
-            value = value[1:-1]
-        found[m.group(1)] = value
+        found[m.group(1)] = part[m.end() :].strip()
     return found
 
 
@@ -198,11 +258,169 @@ def _check_bulk_filter(path: Path, line_no: int, top: dict[str, str]) -> list[Fi
     return findings
 
 
-def check_file(path: Path) -> list[Finding]:
+# ── Live tool catalog ─────────────────────────────────────────────────────────
+
+
+class CatalogError(Exception):
+    """The tool catalog could not be fetched or read."""
+
+
+class Catalog:
+    """One server's tools, plus every tool name known on any server."""
+
+    def __init__(self, server: str, tools: dict[str, dict], other_names: set[str] | frozenset[str] = frozenset()):
+        self.server = server
+        self.tools = tools
+        self.known = set(tools) | set(other_names) | LOCAL_TOOLS | RETIRED_TOOLS
+        names = "|".join(sorted((re.escape(n) for n in self.known), key=len, reverse=True))
+        # An optional client prefix (``mcp__cirra-ai__soql_query``) is part of the name.
+        self.call_re = re.compile(rf"(?<![\w.])(?:mcp__[\w-]+?__)?({names})\(")
+        self.mention_re = re.compile(rf"(?:mcp__[\w-]+?__)?({names})(?:\(\))?")
+
+    def has(self, tool: str) -> bool:
+        return tool in self.tools or tool in LOCAL_TOOLS
+
+
+def parse_catalog(data: object) -> dict[str, dict]:
+    """Turn a ``/v1/mcp/tools`` response into ``{tool name: parameters schema}``."""
+    if not isinstance(data, list) or not data:
+        raise CatalogError("catalog is not a non-empty list of tools")
+    tools: dict[str, dict] = {}
+    for entry in data:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            raise CatalogError("catalog entry without a name")
+        declaration = entry.get("declaration") or {}
+        params = declaration.get("parameters") if isinstance(declaration, dict) else None
+        tools[entry["name"]] = params if isinstance(params, dict) else {}
+    return tools
+
+
+def _fetch(url: str) -> object:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
+        return json.load(response)
+
+
+def load_catalog(server: str, cache_dir: Path | None = None) -> dict[str, dict]:
+    """Return ``{tool name: parameters schema}`` for ``server``.
+
+    With ``cache_dir``, ``<cache_dir>/<server>.json`` is used when present and written
+    after a fetch, and a failed fetch is remembered in ``<server>.unavailable`` so the
+    per-skill runs of ``validate-skills.sh`` do not each wait for the same timeout.
+    """
+    cached = cache_dir / f"{server}.json" if cache_dir else None
+    marker = cache_dir / f"{server}.unavailable" if cache_dir else None
+    if cached and cached.is_file():
+        try:
+            return parse_catalog(json.loads(cached.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            raise CatalogError(f"{cached}: {exc}") from exc
+    if marker and marker.is_file():
+        raise CatalogError(marker.read_text(encoding="utf-8").strip())
+    url = CATALOG_URLS[server]
+    try:
+        data = _fetch(url)
+        tools = parse_catalog(data)
+    except (OSError, ValueError, urllib.error.URLError, CatalogError) as exc:
+        reason = f"could not load the {server} tool catalog from {url}: {exc}"
+        if marker:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text(reason + "\n", encoding="utf-8")
+        raise CatalogError(reason) from exc
+    if cached:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps(data), encoding="utf-8")
+    return tools
+
+
+def build_catalog(server: str, cache_dir: Path | None = None) -> tuple[Catalog, list[str]]:
+    """Load ``server``'s catalog (required) and the other servers' names (best effort).
+
+    The other servers are only used to recognize their tool names as tool calls, so a
+    develop-only tool is still caught when checking against prod. Returns the catalog
+    and any warnings about the other servers.
+    """
+    tools = load_catalog(server, cache_dir)
+    other: set[str] = set()
+    warnings: list[str] = []
+    for name in CATALOG_URLS:
+        if name == server:
+            continue
+        try:
+            other |= set(load_catalog(name, cache_dir))
+        except CatalogError as exc:
+            warnings.append(f"warning: {exc} (only {server}'s tool names are recognized)")
+    return Catalog(server, tools, other), warnings
+
+
+def _is_placeholder(value: str) -> bool:
+    return not value or value.startswith(PLACEHOLDER_START) or "..." in value or "…" in value
+
+
+def _check_catalog(
+    path: Path,
+    line_no: int,
+    tool: str,
+    args: str,
+    catalog: Catalog,
+    handled: set[str],
+    inline: bool = False,
+) -> list[Finding]:
+    """Check one call against the live catalog.
+
+    ``handled`` names params a static rule already flagged. ``inline`` marks a call in
+    an inline code span, which is prose shorthand, so required params are not checked.
+    """
+    where = f"[{catalog.server}] {tool}"
+    if not catalog.has(tool):
+        return [Finding(path, line_no, f"{where}: not a tool on the {catalog.server} server")]
+    if tool in LOCAL_TOOLS:
+        return []
+    schema = catalog.tools[tool]
+    props: dict = schema.get("properties") or {}
+    raw = _top_level_args_raw(args)
+    findings: list[Finding] = []
+    if schema.get("additionalProperties") is not True:
+        for name in sorted(set(raw) - set(props) - handled):
+            findings.append(Finding(path, line_no, f"{where}: no `{name}=` parameter"))
+    sketch = inline or "..." in args or "…" in args or "**" in args
+    if not sketch:
+        for name in schema.get("required") or []:
+            if name not in raw and name not in handled:
+                findings.append(Finding(path, line_no, f"{where}: missing required `{name}=`"))
+    for name, value in raw.items():
+        enum = (props.get(name) or {}).get("enum")
+        literal_match = LITERAL_RE.match(value)
+        if not enum or name in handled or not literal_match:
+            continue
+        literal = literal_match.group(2)
+        if not _is_placeholder(literal) and literal not in enum:
+            allowed = ", ".join(f"`{v}`" for v in enum)
+            findings.append(Finding(path, line_no, f"{where}: `{name}=\"{literal}\"` is not one of {allowed}"))
+    return findings
+
+
+def is_shared_copy(path: Path) -> bool:
+    """True for ``skills/<name>/references/<file>.md`` copied from ``shared/references/``."""
+    try:
+        rel = path.resolve().relative_to(REPO_ROOT / "skills")
+    except ValueError:
+        return False
+    parts = rel.parts
+    return len(parts) == 3 and parts[1] == "references" and (REPO_ROOT / "shared" / "references" / parts[2]).is_file()
+
+
+# ── Checks ────────────────────────────────────────────────────────────────────
+
+
+def check_file(path: Path, catalog: Catalog | None = None) -> list[Finding]:
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
     findings: list[Finding] = []
-    for region_start, code in _code_regions(text):
+    regions = _code_regions_typed(text) if path.suffix == ".md" else [(1, text, False)]
+    for region_start, code, inline in regions:
+        if catalog is not None:
+            findings.extend(_check_catalog_region(path, lines, region_start, code, inline, catalog))
         for m in CALL_RE.finditer(code):
             tool = m.group(1)
             extracted = _extract_call(code, m.end() - 1)
@@ -253,24 +471,112 @@ def check_file(path: Path) -> list[Finding]:
     return findings
 
 
+def _static_handled(tool: str, top: dict[str, str]) -> set[str]:
+    """Params a static rule in ``check_file`` already reports, so the catalog check skips them."""
+    # The static rules only read the tools CALL_RE matches.
+    handled = {"orgAlias", "sobjectType"} if CALL_RE.fullmatch(f"{tool}(") else set()
+    if tool in QUERY_TOOLS:
+        handled |= {"query", "sObject", "fields", "whereClause"} if "query" in top else {"sObject", "fields", "whereClause"}
+    elif tool == "sobject_dml" and top.get("operation") == "create":
+        handled.add("operation")
+    elif tool == "tooling_api_dml":
+        handled |= {"records", "recordIds"}
+    return handled
+
+
+def _check_catalog_region(
+    path: Path, lines: list[str], region_start: int, code: str, inline: bool, catalog: Catalog
+) -> list[Finding]:
+    """Catalog checks for one code region: calls, plus bare inline mentions of a tool."""
+    findings: list[Finding] = []
+    if inline:
+        m = catalog.mention_re.fullmatch(code.strip())
+        if m and not catalog.has(m.group(1)) and not _allowed(lines, region_start):
+            tool = m.group(1)
+            findings.append(Finding(path, region_start, f"[{catalog.server}] {tool}: not a tool on the {catalog.server} server"))
+            return findings
+    for m in catalog.call_re.finditer(code):
+        tool = m.group(1)
+        extracted = _extract_call(code, m.end() - 1)
+        if extracted is None:
+            continue
+        args, _ = extracted
+        line_no = region_start + code.count("\n", 0, m.start())
+        if _allowed(lines, line_no):
+            continue
+        handled = _static_handled(tool, _top_level_args(args))
+        findings.extend(_check_catalog(path, line_no, tool, args, catalog, handled, inline))
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("roots", nargs="*", default=["skills"], help="directories or files to scan")
+    parser.add_argument(
+        "--server",
+        choices=sorted(CATALOG_URLS),
+        help="also check calls against this server's live tool catalog (CI: develop; publishing: prod)",
+    )
+    parser.add_argument(
+        "--catalog-dir",
+        type=Path,
+        help="use <dir>/<server>.json when present, and save fetched catalogs there",
+    )
+    parser.add_argument(
+        "--offline-ok",
+        action="store_true",
+        help="if the catalog cannot be fetched, warn and run the static checks only (default: exit 2)",
+    )
+    parser.add_argument(
+        "--fetch-only",
+        action="store_true",
+        help="only load the catalogs (into --catalog-dir) and report; check no files",
+    )
     ns = parser.parse_args(argv)
+    if ns.fetch_only and not ns.server:
+        parser.error("--fetch-only needs --server")
+
+    catalog: Catalog | None = None
+    if ns.server:
+        try:
+            catalog, warnings = build_catalog(ns.server, ns.catalog_dir)
+        except CatalogError as exc:
+            if not ns.offline_ok:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            print(f"warning: {exc}; checking without the live catalog", file=sys.stderr)
+        else:
+            for warning in warnings:
+                print(warning, file=sys.stderr)
+            if ns.fetch_only:
+                print(f"{ns.server} tool catalog: {len(catalog.tools)} tools ({CATALOG_URLS[ns.server]})")
+                return 0
+    if ns.fetch_only:
+        return 0
 
     findings: list[Finding] = []
     for root in ns.roots:
         p = Path(root)
-        files = [p] if p.is_file() else sorted(f for f in p.rglob("*.md") if "__pycache__" not in f.parts)
+        files = (
+            [p]
+            if p.is_file()
+            else sorted(
+                f
+                for f in p.rglob("*")
+                if f.suffix in SCANNED_SUFFIXES and f.is_file() and "__pycache__" not in f.parts
+            )
+        )
         for f in files:
-            findings.extend(check_file(f))
+            if p.is_dir() and is_shared_copy(f):
+                continue
+            findings.extend(check_file(f, catalog))
 
     for finding in findings:
         print(finding)
     if findings:
         print(f"\n{len(findings)} MCP signature problem(s) found", file=sys.stderr)
         return 1
-    print("MCP signatures OK")
+    print("MCP signatures OK" + (f" (static and {catalog.server} catalog)" if catalog else ""))
     return 0
 
 

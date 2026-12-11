@@ -227,28 +227,48 @@ sobject_dml(
 
 **Command**: `/insert-data` (upsert operation)
 
-**Prompt**: Upsert 5 Accounts: 3 existing (by Id) with updated Industry, and
-2 new records. Demonstrate upsert behavior with mixed insert/update.
+**Prerequisite:** the `CirraTest_Ext_Id__c` External ID field from step 1b.18.
+If 1b was skipped or 1b.18 failed, mark this step BLOCKED.
+
+**Prompt**: Give CirraTest_Account_001 to 003 the external IDs CT-001 to CT-003,
+then upsert 5 Accounts by `CirraTest_Ext_Id__c`: those 3 with a new Industry,
+and 2 new records. Demonstrate upsert behavior with mixed insert/update.
+
+An upsert matches on the external ID field, so the records carry no `Id`.
 
 ```
+# 1. Set the external ID on the three existing Accounts (IDs from Phase 1a)
+sobject_dml(
+  operation="update",
+  sObject="Account",
+  records=[
+    {"Id": "<existing_id_1>", "CirraTest_Ext_Id__c": "CT-001"},
+    {"Id": "<existing_id_2>", "CirraTest_Ext_Id__c": "CT-002"},
+    {"Id": "<existing_id_3>", "CirraTest_Ext_Id__c": "CT-003"}
+  ]
+)
+
+# 2. Upsert by the external ID: CT-001 to CT-003 match (update), CT-NEW-* do not (insert)
 sobject_dml(
   operation="upsert",
   sObject="Account",
+  externalIdField="CirraTest_Ext_Id__c",
   records=[
-    {"Id": "<existing_id_1>", "Name": "CirraTest_Account_001", "Industry": "Energy"},
-    {"Id": "<existing_id_2>", "Name": "CirraTest_Account_002", "Industry": "Media"},
-    {"Id": "<existing_id_3>", "Name": "CirraTest_Account_003", "Industry": "Government"},
-    {"Name": "CirraTest_Upsert_New_001", "Industry": "Technology", "AnnualRevenue": 2000000},
-    {"Name": "CirraTest_Upsert_New_002", "Industry": "Retail", "AnnualRevenue": 1000000}
+    {"CirraTest_Ext_Id__c": "CT-001", "Name": "CirraTest_Account_001", "Industry": "Energy"},
+    {"CirraTest_Ext_Id__c": "CT-002", "Name": "CirraTest_Account_002", "Industry": "Media"},
+    {"CirraTest_Ext_Id__c": "CT-003", "Name": "CirraTest_Account_003", "Industry": "Government"},
+    {"CirraTest_Ext_Id__c": "CT-NEW-001", "Name": "CirraTest_Upsert_New_001", "Industry": "Technology", "AnnualRevenue": 2000000},
+    {"CirraTest_Ext_Id__c": "CT-NEW-002", "Name": "CirraTest_Upsert_New_002", "Industry": "Retail", "AnnualRevenue": 1000000}
   ]
 )
 ```
 
-| Check                                        | Expected                       | Result |
-| -------------------------------------------- | ------------------------------ | ------ |
-| 3 records updated                            | Existing IDs, Industry changed |        |
-| 2 records inserted                           | New IDs returned               |        |
-| Upsert result distinguishes insert vs update | Yes                            |        |
+| Check                                        | Expected                                | Result |
+| -------------------------------------------- | --------------------------------------- | ------ |
+| External IDs set                             | Update succeeds for all 3               |        |
+| 3 records updated                            | Same IDs as Phase 1a, Industry changed  |        |
+| 2 records inserted                           | New IDs returned                        |        |
+| Upsert result distinguishes insert vs update | Yes (`created` false for 3, true for 2) |        |
 
 ---
 

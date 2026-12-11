@@ -77,6 +77,7 @@
 | 1b.15 | cirraTestRecordSelector             |        | /165  |          |
 | 1b.16 | cirraTestConfirmModal               |        | /165  |          |
 | 1b.17 | cirraTestContactList                |        | /165  |          |
+| 1b.18 | Account.CirraTest_Ext_Id\_\_c       |        | n/a   |          |
 
 ### Phase 2 — Validate Artifacts
 
@@ -238,6 +239,7 @@ Severity levels:
 | Apex Triggers  |       |
 | Flows          |       |
 | LWC Components |       |
+| Custom Fields  |       |
 
 ---
 
@@ -249,6 +251,7 @@ Severity levels:
 | Apex classes/triggers |         |         |                |
 | Flows                 |         |         |                |
 | LWC components        |         |         |                |
+| Custom fields         |         |         |                |
 | Local files           |         |         |                |
 
 ---

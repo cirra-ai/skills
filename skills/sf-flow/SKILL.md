@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.9
+  version: 2.5.10
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -182,7 +182,8 @@ Flows deploy as `Draft`. Activate only on explicit request (never silently in pr
 ```
 metadata_update(
   type="FlowDefinition",
-  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}],
+  upsert=False
 )
 ```
 
@@ -275,7 +276,8 @@ The previous version stays active until you switch it. When the user asks to act
 ```
 metadata_update(
   type="FlowDefinition",
-  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}],
+  upsert=False
 )
 ```
 
@@ -653,7 +655,7 @@ in the target org. Flows referencing missing fields will deploy but become
 
 ```python
 # Confirm the object exists (custom objects especially) ...
-sobjects_list()
+sobjects_list(customObjectsOnly=True)
 # ... then check the fields the flow references
 sobject_describe(sObject="Lead")
 # Verify TEST_Priority__c (or any custom field) appears in the field list
@@ -1578,7 +1580,7 @@ metadata_create(type="Flow", metadata=[{"fullName": "Flow_Name", "label": "Flow 
 ### Activate / deactivate a flow version
 
 ```
-metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": <version>}])
+metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": <version>}], upsert=False)
 ```
 
 To deactivate all versions: set `activeVersionNumber` to `0`.
