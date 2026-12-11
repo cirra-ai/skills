@@ -28,7 +28,9 @@ With ``--server develop`` or ``--server prod`` the calls are also checked agains
 server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
 
 10. A call to, or an inline-code mention of, a tool the server does not have (for
-    example ``connect_rest``, which was removed, or a develop-only tool on prod).
+    example ``connect_rest``, which was removed, or a develop-only tool on prod). A
+    bare name counts when some server has (or had) that tool; a name behind a Cirra AI
+    client prefix (``mcp__cirra-ai__metadata_creat``) counts whatever it is.
 11. A keyword argument the tool's schema does not define.
 12. A required parameter that is left out of a call in a fenced code block. Inline
     code in prose (`` `metadata_read(type, fullNames)` ``) is shorthand, and a call
@@ -36,9 +38,13 @@ server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
 13. A quoted literal outside a parameter's ``enum`` (placeholders such as
     ``"[operation]"`` are skipped).
 
+A client prefix (``mcp__cirra-ai__soql_query(...)``) does not hide a call from any check.
+
 CI checks pull requests against ``develop``; the publish workflows check against
-``prod``. If the catalog cannot be fetched the run fails (exit 2), unless
-``--offline-ok`` is given, in which case only the static checks run. ``--catalog-dir``
+``prod``. The other server's catalog is loaded too, to recognize the tools only it
+has. If a catalog cannot be fetched the run fails (exit 2), unless ``--offline-ok`` is
+given: then a missing other catalog is a warning, and a missing target catalog leaves
+only the static checks. ``--catalog-dir``
 caches the catalogs (or supplies fixture copies): ``<dir>/<server>.json`` is used when
 present and written after a fetch.
 
@@ -81,6 +87,9 @@ LOCAL_TOOLS = frozenset({"logout"})
 # (and flagged) once neither catalog has it any more.
 RETIRED_TOOLS = frozenset({"connect_rest"})
 USER_AGENT = "cirra-skills-schema-check"
+# The client prefix of the Cirra AI MCP Server's tools (``mcp__cirra-ai__``,
+# ``mcp__Cirra_AI__``, ``mcp__Cirra_AI_Dev__``, ...).
+CIRRA_PREFIX = r"mcp__[\w-]*?(?i:cirra)[\w-]*?__"
 FETCH_TIMEOUT = 30
 # A literal starting with one of these is a placeholder, not a value.
 PLACEHOLDER_START = ("[", "<", "{")
@@ -93,7 +102,8 @@ LITERAL_RE = re.compile(r"""^(["'])((?:\\.|(?!\1)[^\\])*)\1$""", re.S)
 # whose comments show the Cirra AI call to run them with.
 SCANNED_SUFFIXES = (".md", ".apex", ".soql")
 FENCE_RE = re.compile(r"^(```|~~~)")
-CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml|bulk_dml|tooling_api_dml)\s*\(")
+# An optional client prefix (``mcp__cirra-ai__soql_query``) is part of the call.
+CALL_RE = re.compile(r"(?:\bmcp__[\w-]+?__|\b)(soql_query|tooling_api_query|sobject_dml|bulk_dml|tooling_api_dml)\s*\(")
 KWARG_RE = re.compile(r"\s*(\w+)\s*=(?!=)")
 
 
@@ -268,6 +278,11 @@ class CatalogError(Exception):
     """The tool catalog could not be fetched or read."""
 
 
+def _tool_name(m: re.Match) -> str:
+    """The tool a ``Catalog.call_re`` / ``mention_re`` match names."""
+    return m.group("cirra") or m.group("known")
+
+
 class Catalog:
     """One server's tools, plus every tool name known on any server."""
 
@@ -276,9 +291,12 @@ class Catalog:
         self.tools = tools
         self.known = set(tools) | set(other_names) | LOCAL_TOOLS | RETIRED_TOOLS
         names = "|".join(sorted((re.escape(n) for n in self.known), key=len, reverse=True))
-        # An optional client prefix (``mcp__cirra-ai__soql_query``) is part of the name.
-        self.call_re = re.compile(rf"(?<![\w.])(?:mcp__[\w-]+?__)?({names})\(")
-        self.mention_re = re.compile(rf"(?:mcp__[\w-]+?__)?({names})(?:\(\))?")
+        # A name behind a Cirra AI client prefix (``mcp__cirra-ai__``, ``mcp__Cirra_AI__``)
+        # is a Cirra tool whatever it is, so a misspelled one is caught too. A bare name, or
+        # one behind another prefix, counts only when it is a known tool name.
+        tool = rf"(?:{CIRRA_PREFIX}(?P<cirra>[a-z]\w*)|(?:mcp__[\w-]+?__)?(?P<known>{names}))"
+        self.call_re = re.compile(rf"(?<![\w.]){tool}\(")
+        self.mention_re = re.compile(rf"{tool}(?:\(\))?")
 
     def has(self, tool: str) -> bool:
         return tool in self.tools or tool in LOCAL_TOOLS
@@ -336,12 +354,16 @@ def load_catalog(server: str, cache_dir: Path | None = None) -> dict[str, dict]:
     return tools
 
 
-def build_catalog(server: str, cache_dir: Path | None = None) -> tuple[Catalog, list[str]]:
-    """Load ``server``'s catalog (required) and the other servers' names (best effort).
+def build_catalog(
+    server: str, cache_dir: Path | None = None, require_all: bool = True
+) -> tuple[Catalog, list[str]]:
+    """Load ``server``'s catalog and the other servers' tool names.
 
     The other servers are only used to recognize their tool names as tool calls, so a
-    develop-only tool is still caught when checking against prod. Returns the catalog
-    and any warnings about the other servers.
+    develop-only tool is still caught when checking against prod. Without them such a
+    call would pass unseen, so an unreachable one raises ``CatalogError`` too, unless
+    ``require_all`` is false: then it becomes a warning. Returns the catalog and those
+    warnings.
     """
     tools = load_catalog(server, cache_dir)
     other: set[str] = set()
@@ -352,6 +374,8 @@ def build_catalog(server: str, cache_dir: Path | None = None) -> tuple[Catalog, 
         try:
             other |= set(load_catalog(name, cache_dir))
         except CatalogError as exc:
+            if require_all:
+                raise CatalogError(f"{exc} (needed to recognize {name}-only tools)") from exc
             warnings.append(f"warning: {exc} (only {server}'s tool names are recognized)")
     return Catalog(server, tools, other), warnings
 
@@ -422,9 +446,13 @@ def check_file(path: Path, catalog: Catalog | None = None) -> list[Finding]:
     findings: list[Finding] = []
     regions = _code_regions_typed(text) if path.suffix == ".md" else [(1, text, False)]
     for region_start, code, inline in regions:
+        static_calls = list(CALL_RE.finditer(code))
         if catalog is not None:
-            findings.extend(_check_catalog_region(path, lines, region_start, code, inline, catalog))
-        for m in CALL_RE.finditer(code):
+            # A static rule reports only a call it matched, so only that call's
+            # parameters may be left to it (by the position of its opening paren).
+            static_parens = {m.end() - 1 for m in static_calls}
+            findings.extend(_check_catalog_region(path, lines, region_start, code, inline, catalog, static_parens))
+        for m in static_calls:
             tool = m.group(1)
             extracted = _extract_call(code, m.end() - 1)
             if extracted is None:
@@ -479,9 +507,11 @@ def check_file(path: Path, catalog: Catalog | None = None) -> list[Finding]:
 
 
 def _static_handled(tool: str, top: dict[str, str]) -> set[str]:
-    """Params a static rule in ``check_file`` already reports, so the catalog check skips them."""
-    # The static rules only read the tools CALL_RE matches.
-    handled = {"orgAlias", "sobjectType"} if CALL_RE.fullmatch(f"{tool}(") else set()
+    """Params a static rule in ``check_file`` already reports, so the catalog check skips them.
+
+    Only for a call ``CALL_RE`` matched: the static rules see no other.
+    """
+    handled = {"orgAlias", "sobjectType"}
     if tool in QUERY_TOOLS:
         handled |= {"query", "sObject", "fields", "whereClause"} if "query" in top else {"sObject", "fields", "whereClause"}
     elif tool == "sobject_dml" and top.get("operation") == "create":
@@ -492,18 +522,28 @@ def _static_handled(tool: str, top: dict[str, str]) -> set[str]:
 
 
 def _check_catalog_region(
-    path: Path, lines: list[str], region_start: int, code: str, inline: bool, catalog: Catalog
+    path: Path,
+    lines: list[str],
+    region_start: int,
+    code: str,
+    inline: bool,
+    catalog: Catalog,
+    static_parens: set[int] = frozenset(),
 ) -> list[Finding]:
-    """Catalog checks for one code region: calls, plus bare inline mentions of a tool."""
+    """Catalog checks for one code region: calls, plus bare inline mentions of a tool.
+
+    ``static_parens`` holds the opening-paren positions of the calls the static rules
+    matched in ``code``; the parameters those rules report are skipped only for them.
+    """
     findings: list[Finding] = []
     if inline:
         m = catalog.mention_re.fullmatch(code.strip())
-        if m and not catalog.has(m.group(1)) and not _allowed(lines, region_start):
-            tool = m.group(1)
+        if m and not catalog.has(_tool_name(m)) and not _allowed(lines, region_start):
+            tool = _tool_name(m)
             findings.append(Finding(path, region_start, f"[{catalog.server}] {tool}: not a tool on the {catalog.server} server"))
             return findings
     for m in catalog.call_re.finditer(code):
-        tool = m.group(1)
+        tool = _tool_name(m)
         extracted = _extract_call(code, m.end() - 1)
         if extracted is None:
             continue
@@ -511,7 +551,8 @@ def _check_catalog_region(
         line_no = region_start + code.count("\n", 0, m.start())
         if _allowed(lines, line_no):
             continue
-        handled = _static_handled(tool, _top_level_args(args))
+        static = m.end() - 1 in static_parens
+        handled = _static_handled(tool, _top_level_args(args)) if static else set()
         findings.extend(_check_catalog(path, line_no, tool, args, catalog, handled, inline))
     return findings
 
@@ -546,7 +587,7 @@ def main(argv: list[str] | None = None) -> int:
     catalog: Catalog | None = None
     if ns.server:
         try:
-            catalog, warnings = build_catalog(ns.server, ns.catalog_dir)
+            catalog, warnings = build_catalog(ns.server, ns.catalog_dir, require_all=not ns.offline_ok)
         except CatalogError as exc:
             if not ns.offline_ok:
                 print(f"error: {exc}", file=sys.stderr)

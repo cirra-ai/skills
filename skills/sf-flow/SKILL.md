@@ -654,8 +654,8 @@ in the target org. Flows referencing missing fields will deploy but become
 `InvalidDraft` and cannot be activated.
 
 ```python
-# Confirm the object exists (custom objects especially) ...
-sobjects_list(customObjectsOnly=True)
+# Confirm the object exists (customObjectsOnly=False also lists standard objects such as Lead) ...
+sobjects_list(customObjectsOnly=False)
 # ... then check the fields the flow references
 sobject_describe(sObject="Lead")
 # Verify TEST_Priority__c (or any custom field) appears in the field list

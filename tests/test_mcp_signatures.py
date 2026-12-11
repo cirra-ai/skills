@@ -333,6 +333,45 @@ def test_catalog_flags_a_prefixed_call(tmp_path):
     assert out == ["[develop] connect_rest: not a tool on the develop server"]
 
 
+@pytest.mark.parametrize("prefix", ["mcp__cirra-ai__", "mcp__Cirra_AI__", "mcp__Cirra_AI_Dev__"])
+def test_catalog_flags_an_unknown_tool_behind_a_cirra_prefix(tmp_path, prefix):
+    # A misspelled name is in no catalog, but the prefix says it is a Cirra AI tool.
+    out = live(tmp_path, fenced(f'{prefix}metadata_creat(type="Flow")'))
+    assert out == ["[develop] metadata_creat: not a tool on the develop server"]
+    assert live(tmp_path, f"Call `{prefix}metadata_creat` first.") == [
+        "[develop] metadata_creat: not a tool on the develop server"
+    ]
+
+
+def test_unknown_names_without_a_cirra_prefix_are_not_tool_calls(tmp_path):
+    # Another server's tool, or any other function, is not ours to check.
+    assert live(tmp_path, fenced('mcp__github__create_issue(title="x")\nprint(len(rows))')) == []
+    assert live(tmp_path, "Run `mcp__github__create_issue` for that.") == []
+
+
+def test_static_rules_see_a_prefixed_call(tmp_path):
+    code = fenced('mcp__cirra-ai__soql_query(query="SELECT Id FROM Account")')
+    expected = ["soql_query: no `query=` parameter; use sObject/fields/whereClause"]
+    assert messages(tmp_path, code) == expected
+    assert live(tmp_path, code) == expected
+
+
+def test_catalog_keeps_params_the_static_rules_did_not_see(tmp_path):
+    # The catalog pass leaves a parameter to the static rules only for a call they matched.
+    path = tmp_path / "doc.md"
+    code = 'soql_query(query="SELECT Id FROM Account")'
+    out = [
+        f.message
+        for f in checker._check_catalog_region(path, [code], 1, code, False, catalog(), static_parens=set())
+    ]
+    assert out == [
+        "[develop] soql_query: no `query=` parameter",
+        "[develop] soql_query: missing required `sObject=`",
+        "[develop] soql_query: missing required `fields=`",
+        "[develop] soql_query: missing required `whereClause=`",
+    ]
+
+
 def test_catalog_flags_an_inline_mention_of_a_missing_tool(tmp_path):
     assert live(tmp_path, "Use `connect_rest` for that.") == [
         "[develop] connect_rest: not a tool on the develop server"
@@ -476,6 +515,29 @@ def test_fetched_catalog_is_saved(tmp_path, monkeypatch):
 def test_malformed_catalog_is_rejected(bad):
     with pytest.raises(checker.CatalogError):
         checker.parse_catalog(bad)
+
+
+def test_an_unreachable_other_catalog_fails_closed(tmp_path, monkeypatch):
+    # Without develop's names, a develop-only tool would pass the prod check unseen.
+    no_network(monkeypatch)
+    write_catalogs(tmp_path, servers=("prod",))
+    with pytest.raises(checker.CatalogError, match="needed to recognize develop-only tools"):
+        checker.build_catalog("prod", tmp_path)
+    cat, warnings = checker.build_catalog("prod", tmp_path, require_all=False)
+    assert cat.server == "prod"
+    assert len(warnings) == 1 and warnings[0].startswith("warning: ")
+
+
+def test_main_needs_both_catalogs_unless_offline_ok(tmp_path, monkeypatch, capsys):
+    no_network(monkeypatch)
+    cats = write_catalogs(tmp_path, servers=("prod",))
+    doc = tmp_path / "docs" / "doc.md"
+    doc.parent.mkdir()
+    doc.write_text(fenced('experience_site_read(operation="list_sites")'), encoding="utf-8")
+    assert checker.main([str(doc.parent), "--server", "prod", "--catalog-dir", str(cats)]) == 2
+    assert "needed to recognize develop-only tools" in capsys.readouterr().err
+    assert checker.main([str(doc.parent), "--server", "prod", "--catalog-dir", str(cats), "--offline-ok"]) == 0
+    assert "only prod's tool names are recognized" in capsys.readouterr().err
 
 
 def test_main_exit_codes(tmp_path, monkeypatch, capsys):

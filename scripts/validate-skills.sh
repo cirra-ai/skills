@@ -13,7 +13,8 @@
 #
 # The MCP check fetches the server's public tool catalog (GET /v1/mcp/tools) once
 # per run. CI checks pull requests against develop; the publish workflows check
-# against prod. Without --offline-ok, an unreachable catalog fails the run.
+# against prod; the other server's catalog is loaded as well, to recognize the
+# tools only it has. Without --offline-ok, an unreachable catalog fails the run.
 
 set -uo pipefail
 
@@ -162,10 +163,14 @@ MCP_ARGS=()
 if [[ "$MCP_SERVER" != "none" ]]; then
   MCP_CATALOG_DIR="$(mktemp -d)"
   trap 'rm -rf "$MCP_CATALOG_DIR"' EXIT
+  # --offline-ok lets a run go on without the other server's catalog (a warning); the
+  # checker runs below need it too, or they would refuse the same missing catalog.
+  OFFLINE_ARGS=()
+  if [[ $OFFLINE_OK -eq 1 ]]; then OFFLINE_ARGS=(--offline-ok); fi
   if fetch_output=$(python3 "$REPO_ROOT/scripts/check_mcp_signatures.py" --server "$MCP_SERVER" \
-      --catalog-dir "$MCP_CATALOG_DIR" --fetch-only 2>&1); then
+      --catalog-dir "$MCP_CATALOG_DIR" ${OFFLINE_ARGS[@]+"${OFFLINE_ARGS[@]}"} --fetch-only 2>&1); then
     printf '%s\n' "$fetch_output"
-    MCP_ARGS=(--server "$MCP_SERVER" --catalog-dir "$MCP_CATALOG_DIR")
+    MCP_ARGS=(--server "$MCP_SERVER" --catalog-dir "$MCP_CATALOG_DIR" ${OFFLINE_ARGS[@]+"${OFFLINE_ARGS[@]}"})
   elif [[ $OFFLINE_OK -eq 1 ]]; then
     printf '%s\n' "$fetch_output" >&2
     echo "warning: checking MCP calls without the $MCP_SERVER tool catalog (static checks only)" >&2
