@@ -960,7 +960,7 @@ Code Deployment Validated: [metadata_type]
 - **sf-metadata** (optional): Query object/field structure
   - Or use `sobject_describe` and `tooling_api_query` directly
 
-- **sf-provisioning** (optional): Grant missing Field-Level Security. sf-data has no `permission_set_update` or `permission_set_assignments` path — hand that case to Grant Capability.
+- **sf-provisioning** (optional): Grant missing Field-Level Security, only when the user asks for that grant. sf-data has no `permission_set_update` or `permission_set_assignments` path — hand that case to Grant Capability. An access error is not that ask: stop and report the field and the user.
 
 - **Python 3.8+** (for validation): Required to run mcp_validator_cli.py in sandboxed environments
 
