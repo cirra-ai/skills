@@ -1587,7 +1587,7 @@ To deactivate all versions: set `activeVersionNumber` to `0`.
 
 ### Delete a flow
 
-1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}])`
+1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}], upsert=False)`
 2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", recordId="<flow version id>")` (repeat for each version)
 
 ### Check flow test coverage

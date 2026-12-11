@@ -401,6 +401,20 @@ def test_catalog_flags_a_missing_required_parameter(tmp_path):
 def test_catalog_skips_required_for_inline_shorthand_and_sketches(tmp_path):
     assert live(tmp_path, "List them with `sobjects_list()` or `metadata_create(type, metadata)`.") == []
     assert live(tmp_path, fenced('metadata_create(type="Flow", ...)')) == []
+    assert live(tmp_path, fenced('metadata_create(type="Flow", **)')) == []
+
+
+def test_ellipsis_inside_a_quoted_value_is_not_a_sketch(tmp_path):
+    # "<targetConfigs>...</targetConfigs>" is a value, not an omitted argument.
+    present = fenced(
+        'metadata_create(type="<targetConfigs>...</targetConfigs>", metadata=[{"fullName": "X"}])'
+    )
+    assert live(tmp_path, present) == []
+    missing = fenced('metadata_create(type="<targetConfigs>...</targetConfigs>")')
+    assert live(tmp_path, missing) == ["[develop] metadata_create: missing required `metadata=`"]
+    # ** inside a quoted value does not hide a missing required parameter either.
+    starred = fenced('metadata_create(type="a**b")')
+    assert live(tmp_path, starred) == ["[develop] metadata_create: missing required `metadata=`"]
 
 
 def test_catalog_does_not_read_a_name_and_a_parenthesis_as_a_call(tmp_path):

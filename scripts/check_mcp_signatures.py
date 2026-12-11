@@ -34,7 +34,9 @@ server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
 11. A keyword argument the tool's schema does not define.
 12. A required parameter that is left out of a call in a fenced code block. Inline
     code in prose (`` `metadata_read(type, fullNames)` ``) is shorthand, and a call
-    with ``...`` in its arguments is a sketch, so neither is held to this rule.
+    with a sketch marker (``...``, ``…`` or ``**``) outside a quoted string is a
+    sketch, so neither is held to this rule. The same characters inside a quoted
+    value (``"<targetConfigs>...</targetConfigs>"``) are part of that value.
 13. A quoted literal outside a parameter's ``enum`` (placeholders such as
     ``"[operation]"`` are skipped).
 
@@ -384,6 +386,36 @@ def _is_placeholder(value: str) -> bool:
     return not value or value.startswith(PLACEHOLDER_START) or "..." in value or "…" in value
 
 
+def _sketch_marker_outside_quotes(args: str) -> bool:
+    """True when ``...``, ``…`` or ``**`` appears outside a quoted string.
+
+    Inside a quoted value those characters are part of the value
+    (``"<targetConfigs>...</targetConfigs>"``), not an omitted argument.
+    """
+    quote: str | None = None
+    escaped = False
+    i = 0
+    while i < len(args):
+        ch = args[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in "\"'":
+            quote = ch
+            i += 1
+            continue
+        if args.startswith("...", i) or args.startswith("…", i) or args.startswith("**", i):
+            return True
+        i += 1
+    return False
+
+
 def _check_catalog(
     path: Path,
     line_no: int,
@@ -410,7 +442,8 @@ def _check_catalog(
     if schema.get("additionalProperties") is not True:
         for name in sorted(set(raw) - set(props) - handled):
             findings.append(Finding(path, line_no, f"{where}: no `{name}=` parameter"))
-    sketch = inline or "..." in args or "…" in args or "**" in args
+    # A marker inside a quoted value is not a sketch. See _sketch_marker_outside_quotes.
+    sketch = inline or _sketch_marker_outside_quotes(args)
     if not sketch:
         for name in schema.get("required") or []:
             if name not in raw and name not in handled:

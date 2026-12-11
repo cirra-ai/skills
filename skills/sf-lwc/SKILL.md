@@ -270,7 +270,8 @@ metadata_update(
         {"filePath": "lwc/<ComponentName>/<ComponentName>.css", "source": "<Base64-encoded CSS>"}
       ]
     }
-  }]
+  }],
+  upsert=False
 )
 ```
 
