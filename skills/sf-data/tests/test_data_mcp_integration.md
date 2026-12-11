@@ -445,8 +445,11 @@ soql_query(sObject="Account", fields=["Id"],
 sobject_dml(sObject="Account", operation="delete",
     recordIds=["<account ids>"])
 
-# Delete test external ID field
+# Delete test external ID field. The first call deletes nothing: it returns
+# DELETE_NOT_CONFIRMED with what uses the field. Show that to the user and
+# repeat with confirmDelete=true once they approve.
 metadata_delete(type="CustomField", fullNames=["Account.DATATEST_ExtId__c"])
+metadata_delete(type="CustomField", fullNames=["Account.DATATEST_ExtId__c"], confirmDelete=true)
 ```
 
 ## Error Handling Observations
