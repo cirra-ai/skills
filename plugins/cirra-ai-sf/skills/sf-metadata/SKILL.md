@@ -3,7 +3,7 @@ name: sf-metadata
 plugin: cirra-ai-sf
 argument-hint: '[create|update|delete|clone|describe] {ObjectName|FieldName|type} ...'
 metadata:
-  version: 2.4.4
+  version: 2.4.5
 description: >
   Salesforce metadata operations expert. Use when creating custom objects, fields, validation
   rules, record types, permission sets, or querying org metadata structures via the Cirra AI
@@ -256,7 +256,7 @@ MATCH_DEFINITION_ERROR: Your organization doesn't have access to the following f
 
 - Tell the user which field (or object, or permission) is missing, on which profile or permission set, and what the grant would be. Ask, and end your turn.
 - Once they approve, grant exactly that, on the profile or permission set the user named (`sobject_field_update` with `flsUpdates` for a profile; `permission_set_update` for a permission set), then retry the change that failed. Never add access to another permission set, group or profile the connected user holds: everyone who holds it gets the access too.
-- Servers that enforce this refuse the grant with `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`. Pass it only for the grant the user approved in the first step. After a refusal, show the user what it lists and pass it only once they approve that. Never set it on your own. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
+- The user's approval in the first step is the only guard: no tool asks for a confirmation, and the server does not refuse the grant. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
 - `sobject_field_create` granting FLS on a field it creates is part of creating that field, which the user asked for. It is not a separate grant.
 
 ---
@@ -761,7 +761,6 @@ Parameters:
 | `FIELD_INTEGRITY_EXCEPTION` (`Invalid related list:...` or `Invalid field:... in related list:...`) | Field has no FLS for the connected user. Tell the user which field, on which profile or permission set, and what the grant would be. Ask, and end your turn. Grant only what they named. See "Granting the connected user access".               |
 | `MATCH_DEFINITION_ERROR` (`...doesn't have access to the following fields:...`)                     | Same connected-user FLS problem, on a `MatchingRule`. Ask as in "Granting the connected user access" and end your turn. Do not grant FLS to get past the error.                                                                                  |
 | `INVALID_FIELD` (`No such column`)                                                                  | Field missing **or** FLS hides it from the connected user. Query `FieldDefinition` before saying it does not exist. If it is in schema, ask as in "Granting the connected user access" and end your turn. Do not grant FLS to finish the change. |
-| `SELF_GRANT_NOT_CONFIRMED`                                                                          | The server refused a change to the connected user's own access. Show the user what the refusal lists and ask; retry with `confirmSelfGrant=true` only after they approve                                                                         |
 | `force:recordDetail` not found                                                                      | Use `force:detailPanel` instead                                                                                                                                                                                                                  |
 | `Cannot read properties of undefined`                                                               | JSON Patch path is out of bounds; check section index                                                                                                                                                                                            |
 | `DUPLICATE_VALUE` (`ExtlClntAppOauthSettingsId duplicates value on {name}`)                         | The ECA already has an OAuth policy record — `{name}` in the error IS its real `fullName`. Re-run against it. See "External Client Apps (ECA)" below                                                                                             |

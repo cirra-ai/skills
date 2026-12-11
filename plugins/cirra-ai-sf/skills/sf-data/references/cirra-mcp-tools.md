@@ -116,17 +116,16 @@ loads data into the context window. See `mcp-pagination.md`.
 
 ### `sobject_dml` — up to ~200 records
 
-| Parameter          | Required                    | Notes                                                                                                                        |
-| ------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `operation`        | yes                         | `insert`, `update`, `upsert`, `delete`, `undelete`, `merge`, `convert`. (Not `create`.) Ask for explicit user approval first |
-| `sObject`          | yes                         | API name. (Not `sobjectType`.)                                                                                               |
-| `records`          | insert/update/upsert, merge | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. For one `merge`, exactly the main record kept  |
-| `recordIds`        | delete, undelete, merge     | Records to delete, to restore from the Recycle Bin (at most 200), or the 1–2 records merged into the main record             |
-| `externalIdField`  | upsert                      | External ID field API name                                                                                                   |
-| `mergeRequests`    | several merges              | Instead of `records` + `recordIds`: up to 200 `{record, recordIds}` merges of the same object, each its own transaction      |
-| `leadConverts`     | convert                     | Up to 100 lead conversions; each needs `leadId` and a converted `convertedStatus`                                            |
-| `dmlOptions`       | no                          | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                                            |
-| `confirmSelfGrant` | no                          | Only after the user approved a self-grant. See "Changes to the connected user's own access"                                  |
+| Parameter         | Required                    | Notes                                                                                                                        |
+| ----------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `operation`       | yes                         | `insert`, `update`, `upsert`, `delete`, `undelete`, `merge`, `convert`. (Not `create`.) Ask for explicit user approval first |
+| `sObject`         | yes                         | API name. (Not `sobjectType`.)                                                                                               |
+| `records`         | insert/update/upsert, merge | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. For one `merge`, exactly the main record kept  |
+| `recordIds`       | delete, undelete, merge     | Records to delete, to restore from the Recycle Bin (at most 200), or the 1–2 records merged into the main record             |
+| `externalIdField` | upsert                      | External ID field API name                                                                                                   |
+| `mergeRequests`   | several merges              | Instead of `records` + `recordIds`: up to 200 `{record, recordIds}` merges of the same object, each its own transaction      |
+| `leadConverts`    | convert                     | Up to 100 lead conversions; each needs `leadId` and a converted `convertedStatus`                                            |
+| `dmlOptions`      | no                          | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                                            |
 
 ```
 sobject_dml(operation="insert", sObject="Contact", records=[{ "LastName": "Ng", "AccountId": "001..." }])
@@ -142,19 +141,18 @@ convert.
 
 ### `bulk_dml` — Bulk API 2.0 ingest job
 
-| Parameter          | Required                   | Notes                                                                                                                                          |
-| ------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operation`        | to start a job             | `insert`, `update`, `upsert`, `delete`, `hardDelete` (needs the Bulk API Hard Delete permission). Ask for approval first                       |
-| `sObject`          | to start a job             |                                                                                                                                                |
-| `records`          | no                         | Inline rows. Omit `records` and `recordIds` to open a job the user fills by uploading a CSV from chat (the file never passes through the LLM)  |
-| `recordIds`        | delete/hardDelete          | Takes precedence over `records`                                                                                                                |
-| `externalIdField`  | upsert                     |                                                                                                                                                |
-| `whereClause`      | update by filter           | `update` only. A SOQL condition without `WHERE`, `ORDER BY` or `LIMIT`. Requires `set`                                                         |
-| `set`              | update by filter           | Field API names and the values (string, number, boolean or `null`) written to every matching record. Cannot include `Id`                       |
-| `expectedCount`    | to run an update by filter | The count the preview reported and the user approved. Without it the call is a preview and writes nothing                                      |
-| `confirmSelfGrant` | no                         | Only after the user approved a self-grant. See "Changes to the connected user's own access"                                                    |
-| `jobId`            | to wait or abort           | A Salesforce job id, a CSV upload handle (`bih_...`), or an update job (`buw_...`). Returned when the job is still running after the 90 s wait |
-| `abort`            | no                         | With `jobId`. For an update job it stops sending; changes already made stay                                                                    |
+| Parameter         | Required                   | Notes                                                                                                                                          |
+| ----------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operation`       | to start a job             | `insert`, `update`, `upsert`, `delete`, `hardDelete` (needs the Bulk API Hard Delete permission). Ask for approval first                       |
+| `sObject`         | to start a job             |                                                                                                                                                |
+| `records`         | no                         | Inline rows. Omit `records` and `recordIds` to open a job the user fills by uploading a CSV from chat (the file never passes through the LLM)  |
+| `recordIds`       | delete/hardDelete          | Takes precedence over `records`                                                                                                                |
+| `externalIdField` | upsert                     |                                                                                                                                                |
+| `whereClause`     | update by filter           | `update` only. A SOQL condition without `WHERE`, `ORDER BY` or `LIMIT`. Requires `set`                                                         |
+| `set`             | update by filter           | Field API names and the values (string, number, boolean or `null`) written to every matching record. Cannot include `Id`                       |
+| `expectedCount`   | to run an update by filter | The count the preview reported and the user approved. Without it the call is a preview and writes nothing                                      |
+| `jobId`           | to wait or abort           | A Salesforce job id, a CSV upload handle (`bih_...`), or an update job (`buw_...`). Returned when the job is still running after the 90 s wait |
+| `abort`           | no                         | With `jobId`. For an update job it stops sending; changes already made stay                                                                    |
 
 #### Update by filter
 
@@ -295,25 +293,11 @@ permission set.
   of the task that failed.
 - **Never add access to a permission set, group or profile the user did not
   name.** Everyone who holds it gets the access too.
-- **`confirmSelfGrant`.** Servers that enforce this refuse a self-grant with
-  `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`.
-  Set it only for a change the user approved, in one of two ways: they asked
-  for this change to the connected user's access and approved the plan that
-  names it; or a `SELF_GRANT_NOT_CONFIRMED` refusal listed it, you showed them
-  that list, and they approved it. A request for something else (a data load,
-  a layout change) is not approval of a grant it turns out to need. Never set
-  it on your own, for example to get past an error. A server that
-  does not list `confirmSelfGrant` does not check this; the rule above still
-  applies.
-
-| Tool                         | Refused without `confirmSelfGrant`                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sobject_dml`, `bulk_dml`    | Insert, update or upsert of `FieldPermissions`, `ObjectPermissions`, `SetupEntityAccess`, `PermissionSetTabSetting`, `PermissionSet`, `PermissionSetGroupComponent`, `PermissionSetAssignment` or `Profile` records that change what the connected user holds, or assign them a permission set. A `bulk_dml` CSV upload to one of these objects needs it when the job starts |
-| `permission_set_update`      | Changes to a permission set the connected user holds (assigned to them, owned by their profile, or in a group assigned to them)                                                                                                                                                                                                                                              |
-| `permission_set_assignments` | Assigning the connected user a permission set                                                                                                                                                                                                                                                                                                                                |
-| `profile_update`             | Changes to the connected user's own profile                                                                                                                                                                                                                                                                                                                                  |
-| `sobject_field_update`       | `flsUpdates` for the connected user's own profile                                                                                                                                                                                                                                                                                                                            |
-| `metadata_update`            | Updates to a `PermissionSet` or `PermissionSetGroup` the connected user holds                                                                                                                                                                                                                                                                                                |
+- **The user's approval is the only guard.** No tool takes an argument that
+  confirms a self-grant, and the server does not refuse one. Make the change
+  only when the user asked for this change to the connected user's access and
+  approved the plan that names it. A request for something else (a data load,
+  a layout change) is not approval of a grant it turns out to need.
 
 ---
 
