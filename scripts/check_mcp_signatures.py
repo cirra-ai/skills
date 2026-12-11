@@ -20,8 +20,9 @@ Checks (all inside Markdown under the given roots, default ``skills/``):
 8. ``bulk_dml(...)`` update by filter that is incomplete: ``whereClause`` without ``set``
    (or the reverse), ``expectedCount`` without both, or a filter on an operation other
    than ``update`` (the server only updates by filter).
-9. ``tooling_api_dml(...)`` called with ``records=`` / ``recordIds=``. It handles one
-   record: ``record=`` for insert/update/upsert, ``recordId=`` for delete.
+9. ``tooling_api_dml(...)`` called with ``records=`` / ``recordIds=``, or a delete that
+   passes ``record=``. It handles one record: ``record=`` for insert/update/upsert,
+   ``recordId=`` for delete.
 
 With ``--server develop`` or ``--server prod`` the calls are also checked against that
 server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
@@ -467,6 +468,10 @@ def check_file(path: Path, catalog: Catalog | None = None) -> list[Finding]:
                             line_no,
                             f"tooling_api_dml: no {plural}; it takes one `record=` (or `recordId=` for delete)",
                         )
+                    )
+                if top.get("operation") == "delete" and "record" in kw:
+                    findings.append(
+                        Finding(path, line_no, "tooling_api_dml delete: use `recordId=`, not `record=`")
                     )
     return findings
 

@@ -195,6 +195,11 @@ def test_tool_names_in_other_tools_are_ignored(tmp_path):
     assert messages(tmp_path, fenced('bulk_query(sObject="Account", fields=["Id"])')) == []
 
 
+def test_tooling_dml_delete_with_record_is_rejected(tmp_path):
+    out = messages(tmp_path, fenced('tooling_api_dml(operation="delete", sObject="Flow", record={"Id": "301"})'))
+    assert out == ["tooling_api_dml delete: use `recordId=`, not `record=`"]
+
+
 def test_tooling_dml_single_record_passes(tmp_path):
     code = """tooling_api_dml(operation="insert", sObject="ApexClass", record={"Name": "X", "Body": "records = new List<Account>();"})
 tooling_api_dml(operation="delete", sObject="ApexClass", recordId="01p")"""

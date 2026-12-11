@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.10
+  version: 2.5.11
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -1588,7 +1588,7 @@ To deactivate all versions: set `activeVersionNumber` to `0`.
 ### Delete a flow
 
 1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}])`
-2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", record={"Id": "<flow version id>"})` (repeat for each version)
+2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", recordId="<flow version id>")` (repeat for each version)
 
 ### Check flow test coverage
 
