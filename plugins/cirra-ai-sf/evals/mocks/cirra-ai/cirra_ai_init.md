@@ -5,12 +5,16 @@
   "account": {
     "userName": "pat.admin@acme.example",
     "team": "Acme",
-    "role": "admin",
+    "role": "Admin",
     "personalAccount": false,
     "teamOnly": false,
     "dashboard": "https://app.cirra.ai",
     "subscription": {
       "status": "active",
+      "start": "2026-06-01T00:00:00.000Z",
+      "periodEnd": "2027-06-01T00:00:00.000Z",
+      "cancelAtPeriodEnd": false,
+      "explanation": "Your subscription is set to auto-renew on Tue Jun 01 2027",
       "creditsRemaining": 1000,
       "creditsGranted": 1000,
       "creditsExplanation": "You have 1000 remaining (out of 1000)"
@@ -25,7 +29,8 @@
       },
       {
         "id": "org_AcmeEval0001",
-        "name": "Acme"
+        "name": "Acme",
+        "children": []
       }
     ]
   },
