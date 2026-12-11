@@ -14,7 +14,10 @@ Checks (all inside Markdown under the given roots, default ``skills/``):
 5. ``sobject_dml(...)`` with ``operation="create"`` (the enum is ``insert``).
 6. ``whereClause`` values that smuggle ``ORDER BY`` / ``LIMIT`` / ``GROUP BY`` in; those
    belong in ``orderBy=`` / ``limit=`` / ``groupBy=``.
-7. Any of the three tools called with ``orgAlias=`` (the connection selector is ``sf_user=``).
+7. Any of the checked tools called with ``orgAlias=`` (the connection selector is ``sf_user=``).
+8. ``bulk_dml(...)`` update by filter that is incomplete: ``whereClause`` without ``set``
+   (or the reverse), ``expectedCount`` without both, or a filter on an operation other
+   than ``update`` (the server only updates by filter).
 
 Only fenced code blocks and inline code spans are scanned, since prose never
 carries a literal call. Put ``<!-- mcp-signatures: allow -->`` on the line
@@ -35,7 +38,7 @@ QUERY_TOOLS = ("soql_query", "tooling_api_query")
 ALLOW_MARKER = "mcp-signatures: allow"
 
 FENCE_RE = re.compile(r"^(```|~~~)")
-CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml)\s*\(")
+CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml|bulk_dml)\s*\(")
 KWARG_RE = re.compile(r"(?<![\w.])(\w+)\s*=")
 
 
@@ -135,6 +138,27 @@ def _allowed(lines: list[str], line_no: int) -> bool:
     return False
 
 
+def _check_bulk_filter(path: Path, line_no: int, args: str, kw: set[str]) -> list[Finding]:
+    """Check the update-by-filter parameters of one ``bulk_dml`` call."""
+    findings: list[Finding] = []
+    has_where, has_set = "whereClause" in kw, "set" in kw
+    if has_where != has_set:
+        missing = "set" if has_where else "whereClause"
+        findings.append(
+            Finding(path, line_no, f"bulk_dml update by filter: `whereClause=` and `set=` go together; add `{missing}=`")
+        )
+    if "expectedCount" in kw and not (has_where and has_set):
+        findings.append(
+            Finding(path, line_no, "bulk_dml: `expectedCount=` only runs an update by filter (`whereClause=` + `set=`)")
+        )
+    op = re.search(r"operation\s*=\s*['\"](\w+)['\"]", args)
+    if (has_where or has_set) and op and op.group(1) != "update":
+        findings.append(
+            Finding(path, line_no, f"bulk_dml: update by filter is `update` only, not `{op.group(1)}`")
+        )
+    return findings
+
+
 def check_file(path: Path) -> list[Finding]:
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
@@ -174,6 +198,8 @@ def check_file(path: Path) -> list[Finding]:
                     findings.append(Finding(path, line_no, "sobject_dml delete: use `recordIds=`, not `records=`"))
                 if op and op.group(1) == "create":
                     findings.append(Finding(path, line_no, "sobject_dml: operation is `insert`, not `create`"))
+            elif tool == "bulk_dml":
+                findings.extend(_check_bulk_filter(path, line_no, args, kw))
     return findings
 
 

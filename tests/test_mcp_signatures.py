@@ -72,6 +72,33 @@ def test_inline_code_span_is_scanned(tmp_path):
     assert out
 
 
+def test_bulk_filter_without_set(tmp_path):
+    out = messages(tmp_path, fenced('bulk_dml(operation="update", sObject="Account", whereClause="Industry = null")'))
+    assert any("add `set=`" in m for m in out)
+
+
+def test_bulk_set_without_filter(tmp_path):
+    out = messages(tmp_path, fenced('bulk_dml(operation="update", sObject="Account", set={"Industry": "Retail"})'))
+    assert any("add `whereClause=`" in m for m in out)
+
+
+def test_bulk_expected_count_without_filter(tmp_path):
+    out = messages(tmp_path, fenced('bulk_dml(operation="update", sObject="Account", expectedCount=250)'))
+    assert any("`expectedCount=`" in m for m in out)
+
+
+def test_bulk_filter_on_delete(tmp_path):
+    code = 'bulk_dml(operation="delete", sObject="Account", whereClause="Name LIKE \'Test%\'", set={"Name": null})'
+    out = messages(tmp_path, fenced(code))
+    assert any("`update` only" in m for m in out)
+
+
+def test_bulk_filter_with_limit_inside_where(tmp_path):
+    code = 'bulk_dml(operation="update", sObject="Account", whereClause="Industry = null LIMIT 10", set={"Industry": "Retail"})'
+    out = messages(tmp_path, fenced(code))
+    assert any("not whereClause" in m for m in out)
+
+
 # ── Benign shapes it must accept ──────────────────────────────────────────────
 
 
@@ -122,6 +149,22 @@ def test_allow_marker_suppresses(tmp_path):
 def test_tool_names_in_other_tools_are_ignored(tmp_path):
     # bulk_query has an optional whereClause; it is not checked.
     assert messages(tmp_path, fenced('bulk_query(sObject="Account", fields=["Id"])')) == []
+
+
+def test_bulk_update_by_filter_passes(tmp_path):
+    code = """bulk_dml(
+  operation="update",
+  sObject="Contact",
+  whereClause="MailingCountry = 'NL'",
+  set={"Region__c": "EMEA"},
+  expectedCount=250
+)"""
+    assert messages(tmp_path, fenced(code)) == []
+
+
+def test_bulk_dml_without_filter_passes(tmp_path):
+    assert messages(tmp_path, fenced('bulk_dml(operation="delete", sObject="Account", recordIds=["001"])')) == []
+    assert messages(tmp_path, fenced('bulk_dml(jobId="buw_123", abort=true)')) == []
 
 
 # ── The repo itself must be clean ─────────────────────────────────────────────

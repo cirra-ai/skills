@@ -3,7 +3,7 @@ name: sf-data
 plugin: cirra-ai-sf
 argument-hint: '[query|build-query|insert|update|upsert|delete|bulk|export|csv|validate|describe] {target} ...'
 metadata:
-  version: 2.1.3
+  version: 2.2.0
 description: >
   Salesforce data and SOQL expert. Execute SOQL queries (natural language or raw SOQL),
   build optimized queries with selectivity analysis, insert/update/upsert/delete records,
@@ -95,28 +95,33 @@ Perform a DML operation (insert, update, upsert, or delete) against the org.
 1. **Gather requirements** — object, operation (insert/update/upsert/delete), record count/data, external ID field (for upsert)
 2. **Discover** — verify field names and required fields via `sobject_describe`
 3. **Validate** — run pre-flight validation (see Pre-Flight Validation below)
-4. **Execute** — `sobject_dml` (max 200 records per call; delete takes `recordIds`). Ask for explicit approval first. More than 200 records → switch to the Bulk Operations workflow instead of looping batches
+4. **Execute** — `sobject_dml` (max 200 records per call; delete takes `recordIds`). Ask for explicit approval first. More than 200 records → switch to the Bulk Operations workflow instead of looping batches. An update that sets the same new values on every record matching a condition, with more than 200 matches or an unknown number → Bulk Operations, update by filter (do not query the IDs)
 5. **Verify & cleanup** — query to confirm results, provide cleanup query for test data
 
 ### Bulk Operations
 
 Load, mass-update, delete, or export more than 200 records with Bulk API 2.0 (`bulk_dml`, `bulk_query`). Full guide: `references/bulk-operations-guide.md`.
 
-| User input                                     | Interpretation                                                                                                    |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `bulk insert Account from accounts.csv`        | Open a `bulk_dml` job with no `records`; the user uploads the CSV from chat                                       |
-| `update 5,000 Contacts set ...`                | `bulk_query` the IDs, then `bulk_dml(operation="update", records=[...])`                                          |
-| `delete all records where ...` (more than 200) | Query IDs, confirm count, `bulk_dml(operation="delete", recordIds=[...])`                                         |
-| `export all Opportunities` / `csv of ...`      | `bulk_query` — omit `limit`/`orderBy` so Salesforce can PK-chunk                                                  |
-| `hard delete ...`                              | `bulk_dml(operation="hardDelete")` — needs the Bulk API Hard Delete permission; confirm rows skip the Recycle Bin |
+| User input                                       | Interpretation                                                                                                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bulk insert Account from accounts.csv`          | Open a `bulk_dml` job with no `records`; the user uploads the CSV from chat                                                                                           |
+| `set X on every Contact where ...` (same values) | Update by filter: `bulk_dml(operation="update", whereClause=..., set=...)` previews the count; after approval run it again with `expectedCount`. Do not query the IDs |
+| `update ... from my file` / per-record values    | Open a `bulk_dml` update job with no `records` for a CSV upload, or `bulk_query` the IDs and pass `records=[...]`                                                     |
+| `delete all records where ...` (more than 200)   | Query IDs, confirm count, `bulk_dml(operation="delete", recordIds=[...])`                                                                                             |
+| `export all Opportunities` / `csv of ...`        | `bulk_query` — omit `limit`/`orderBy` so Salesforce can PK-chunk                                                                                                      |
+| `hard delete ...`                                | `bulk_dml(operation="hardDelete")` — needs the Bulk API Hard Delete permission; confirm rows skip the Recycle Bin                                                     |
 
 1. **Describe** — `sobject_describe` to confirm field API names, required fields and picklist values (CSV headers must be API names)
-2. **Confirm** — state object, operation, record count (or "CSV upload") and get explicit approval; for `hardDelete` restate that rows bypass the Recycle Bin
-3. **Execute** — `bulk_dml` / `bulk_query`. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting, or `abort=true` to cancel
+2. **Confirm** — state object, operation, record count (or "CSV upload") and get explicit approval; for `hardDelete` restate that rows bypass the Recycle Bin. For an update by filter, run the preview first (no `expectedCount`; it writes nothing) and put its count in the approval request together with the condition and the new values
+3. **Execute** — `bulk_dml` / `bulk_query`. An update by filter runs with `expectedCount` set to the approved count; if the count has changed it writes nothing, so preview and ask again. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting, or `abort=true` to cancel. Above 10,000 records an update by filter returns an update job (`buw_...`): call with it until the result no longer has `timedOut: true`
 4. **Report** — job id, succeeded / failed / unprocessed counts, and the failed rows with their errors; for exports follow `references/mcp-pagination.md`
 5. **Verify** — an aggregate `soql_query` (`COUNT(Id)`) against the expected count
 
 `bulk_query` does not support GROUP BY, aggregates, OFFSET, TYPEOF, or parent-to-child subqueries — use `soql_query` for those. `queryAll=true` includes deleted and archived rows.
+
+Update by filter needs a server that offers it: the `bulk_dml` tool lists `whereClause`, `set` and `expectedCount`. Without them, follow "Server without update by filter" in `references/bulk-operations-guide.md`.
+
+**A job that fails for lack of access is not a reason to grant it.** When rows fail because the connected user (the Salesforce user the Cirra AI connection runs as) cannot read or write a field or object, stop and report which field and which user. Do not add access to a permission set, group or profile to finish the job. See "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
 
 ### Validate Data Operation
 
@@ -187,16 +192,18 @@ cirra_ai_init -> sf-metadata -> sf-data (SOQL/DML) -> sf-apex/sf-flow
 
 **sf-data operates on REMOTE org data.** Objects/fields must exist before sf-data can create records.
 
-| Error                               | Meaning                           | Fix                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID_FIELD` / `No such column`  | Field missing **or** FLS hides it | Check `FieldDefinition` before saying the field does not exist. If it is in schema but not in REST describe / SOQL, the connected user lacks Read FLS. Hand the grant to **sf-provisioning** Grant Capability (a permission set; a profile edit only if they explicitly prefer that). sf-data does not assign permission sets. If it is absent from `FieldDefinition`, it is not on the object. |
-| `MALFORMED_QUERY`                   | Invalid SOQL syntax               | Check relationship names, field types in SOQL pattern                                                                                                                                                                                                                                                                                                                                           |
-| `FIELD_CUSTOM_VALIDATION_EXCEPTION` | Validation rule triggered         | Use valid data matching validation logic                                                                                                                                                                                                                                                                                                                                                        |
-| `REQUIRED_FIELD_MISSING`            | Required field not set            | Include all required fields in records                                                                                                                                                                                                                                                                                                                                                          |
-| `INVALID_CROSS_REFERENCE_KEY`       | Invalid relationship ID           | Verify parent record exists before inserting child                                                                                                                                                                                                                                                                                                                                              |
-| `TOO_MANY_SOQL_QUERIES`             | 100 query limit                   | Batch queries, use relationships to avoid multiple queries                                                                                                                                                                                                                                                                                                                                      |
-| `TOO_MANY_DML_STATEMENTS`           | 150 DML limit                     | Batch records in single sobject_dml call (max 200 per call)                                                                                                                                                                                                                                                                                                                                     |
-| `EXCEEDED_ID_LIMIT`                 | > 200 records in one DML call     | Split into batches of <= 200 records                                                                                                                                                                                                                                                                                                                                                            |
+| Error                               | Meaning                           | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INVALID_FIELD` / `No such column`  | Field missing **or** FLS hides it | Check `FieldDefinition` before saying the field does not exist. If it is in schema but not in REST describe / SOQL, the connected user lacks Read FLS. Tell the user which field and which user, and stop. Only when they ask for the grant, hand it to **sf-provisioning** Grant Capability (a permission set; a profile edit only if they explicitly prefer that). sf-data does not assign permission sets. If it is absent from `FieldDefinition`, it is not on the object. |
+| `INVALID_FIELD_FOR_INSERT_UPDATE`   | Connected user cannot write it    | Stop and report the field. Do not grant Edit to finish the operation; that is the user's call (see "Changes to the connected user's own access" in `cirra-mcp-tools.md`)                                                                                                                                                                                                                                                                                                       |
+| `SELF_GRANT_NOT_CONFIRMED`          | Server refused a self-grant       | Show the user what the refusal lists and ask. Retry with `confirmSelfGrant=true` only after they approve that change                                                                                                                                                                                                                                                                                                                                                           |
+| `MALFORMED_QUERY`                   | Invalid SOQL syntax               | Check relationship names, field types in SOQL pattern                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `FIELD_CUSTOM_VALIDATION_EXCEPTION` | Validation rule triggered         | Use valid data matching validation logic                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `REQUIRED_FIELD_MISSING`            | Required field not set            | Include all required fields in records                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `INVALID_CROSS_REFERENCE_KEY`       | Invalid relationship ID           | Verify parent record exists before inserting child                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `TOO_MANY_SOQL_QUERIES`             | 100 query limit                   | Batch queries, use relationships to avoid multiple queries                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `TOO_MANY_DML_STATEMENTS`           | 150 DML limit                     | Batch records in single sobject_dml call (max 200 per call)                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `EXCEEDED_ID_LIMIT`                 | > 200 records in one DML call     | Split into batches of <= 200 records                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ---
 
@@ -216,16 +223,18 @@ handled and whether local tooling is available for post-processing.
 
 ## Key Insights
 
-| Insight                     | Why                                                           | Action                                                         |
-| --------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------- |
-| **Test with 201+ records**  | Crosses 200-record batch boundary                             | Always bulk test with 201+ records (split into 200+1 batches)  |
-| **FLS hides a real field**  | Salesforce returns the same `No such column` error either way | Query `FieldDefinition` before saying the field is missing     |
-| **Cleanup is essential**    | Test isolation and data hygiene                               | Always provide cleanup SOQL queries                            |
-| **DML batch limit is 200**  | `sobject_dml` rejects > 200 records per call                  | Use `bulk_dml` beyond 200 records (one job, not N batches)     |
-| **Query default is 200**    | `soql_query` returns max 200 records by default               | Set explicit `limit`; use `bulk_query` for thousands of rows   |
-| **Delete uses recordIds**   | Delete param differs from insert/update                       | Use `recordIds: ["id1", "id2"]` string array, not `records`    |
-| **Bulk jobs are async**     | `bulk_dml`/`bulk_query` wait 90 s then hand back a `jobId`    | Re-call with `jobId` to wait, `abort=true` to cancel           |
-| **CSV never needs the LLM** | `bulk_dml` with no `records` opens an upload job              | Let the user upload the file from chat instead of pasting rows |
+| Insight                     | Why                                                                 | Action                                                                 |
+| --------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Test with 201+ records**  | Crosses 200-record batch boundary                                   | Always bulk test with 201+ records (split into 200+1 batches)          |
+| **FLS hides a real field**  | Salesforce returns the same `No such column` error either way       | Query `FieldDefinition` before saying the field is missing             |
+| **Cleanup is essential**    | Test isolation and data hygiene                                     | Always provide cleanup SOQL queries                                    |
+| **DML batch limit is 200**  | `sobject_dml` rejects > 200 records per call                        | Use `bulk_dml` beyond 200 records (one job, not N batches)             |
+| **Query default is 200**    | `soql_query` returns max 200 records by default                     | Set explicit `limit`; use `bulk_query` for thousands of rows           |
+| **Delete uses recordIds**   | Delete param differs from insert/update                             | Use `recordIds: ["id1", "id2"]` string array, not `records`            |
+| **Update by condition**     | Listing IDs sends every one through the conversation                | Same values for every match → `bulk_dml` `whereClause` + `set`         |
+| **Access errors stop work** | A grant made to finish a task changes access nobody asked to change | Report the missing access and ask; never grant it to get past an error |
+| **Bulk jobs are async**     | `bulk_dml`/`bulk_query` wait 90 s then hand back a `jobId`          | Re-call with `jobId` to wait, `abort=true` to cancel                   |
+| **CSV never needs the LLM** | `bulk_dml` with no `records` opens an upload job                    | Let the user upload the file from chat instead of pasting rows         |
 
 ---
 
@@ -607,7 +616,7 @@ sobject_describe(
 
 Response includes: fields (name, type, required, length), relationships, record types, etc.
 
-> **`No such column` is not proof the field is missing.** Salesforce REST `describe()` and SOQL omit fields the connected user cannot read, and they return `INVALID_FIELD: No such column` — the same error as a field that is not on the object. Cirra `sobject_describe` and Tooling `FieldDefinition` return org schema (not FLS-filtered, FieldDefinition requires View Setup). If a name is in `FieldDefinition` / `sobject_describe` but SOQL or `bulk_dml` rejects it, the connected user lacks Field-Level Security. Hand the grant to **sf-provisioning** Grant Capability: a permission set for Read (and Edit, to write it), or a profile edit only when they explicitly say they prefer one. sf-data diagnoses this. It does not create or assign permission sets. Both causes happen — a true missing field (typo, undeployed custom field) and an FLS-hidden field (including standard fields such as `DoNotCall`, `HasOptedOutOfEmail`, `HasOptedOutOfFax`). Check `FieldDefinition` before telling the user the field does not exist. Do not list other FLS-hidden fields the caller did not ask about.
+> **`No such column` is not proof the field is missing.** Salesforce REST `describe()` and SOQL omit fields the connected user cannot read, and they return `INVALID_FIELD: No such column` — the same error as a field that is not on the object. Cirra `sobject_describe` and Tooling `FieldDefinition` return org schema (not FLS-filtered, FieldDefinition requires View Setup). If a name is in `FieldDefinition` / `sobject_describe` but SOQL or `bulk_dml` rejects it, the connected user lacks Field-Level Security. Tell the user which field and which user lack access, and stop. Only when they ask for the grant, hand it to **sf-provisioning** Grant Capability: a permission set for Read (and Edit, to write it), or a profile edit only when they explicitly say they prefer one. sf-data diagnoses this. It does not create or assign permission sets, and it never grants access as a step of the operation that failed. Both causes happen — a true missing field (typo, undeployed custom field) and an FLS-hidden field (including standard fields such as `DoNotCall`, `HasOptedOutOfEmail`, `HasOptedOutOfFax`). Check `FieldDefinition` before telling the user the field does not exist. Do not list other FLS-hidden fields the caller did not ask about.
 
 ### 5. Tooling API Queries
 
@@ -882,9 +891,9 @@ Other skills reference sf-data for SOQL and DML needs:
 
 Outbound — sf-data does not mutate permissions:
 
-| From    | To skill        | When                                                                                                                                       |
-| ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| sf-data | sf-provisioning | A field exists but the connected user lacks FLS. Grant Capability assigns a permission set. Do not call `permission_set_update` from here. |
+| From    | To skill        | When                                                                                                                                                                         |
+| ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sf-data | sf-provisioning | A field exists but the connected user lacks FLS, and the user asked for the grant. Grant Capability assigns a permission set. Do not call `permission_set_update` from here. |
 
 ---
 

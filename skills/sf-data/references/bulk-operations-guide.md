@@ -13,16 +13,17 @@ waiting or to abort. Full parameter tables live in
 
 ## Decision Matrix — pick the smallest correct mechanism
 
-| Situation                                                     | Use                                         | Why                                                                                         |
-| ------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Up to 200 records to insert / update / upsert / delete        | `sobject_dml`                               | Synchronous, per-record results in the response, one call                                   |
-| More than 200 records, data already in the conversation       | `bulk_dml` with inline `records`            | One job instead of N batches; Salesforce handles chunking                                   |
-| More than 200 records, data in a CSV the user has             | `bulk_dml` with **no** `records`            | Opens a job the user fills by uploading the CSV from chat — the file never transits the LLM |
-| Delete more than 200 records by ID                            | `bulk_dml(operation="delete", recordIds=…)` | Records go to the Recycle Bin                                                               |
-| Permanently delete (skip Recycle Bin)                         | `bulk_dml(operation="hardDelete", …)`       | Needs the **Bulk API Hard Delete** permission and explicit user approval                    |
-| Read up to a few hundred rows, aggregates, subqueries, TYPEOF | `soql_query`                                | REST; supports every SOQL clause; default `limit` 200                                       |
-| Export thousands of rows, or `soql_query` times out           | `bulk_query`                                | PK-chunked extract; no GROUP BY / aggregates / OFFSET / TYPEOF / subqueries                 |
-| Include deleted or archived rows in an export                 | `bulk_query(queryAll=true)`                 |                                                                                             |
+| Situation                                                                                     | Use                                                 | Why                                                                                                                           |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Up to 200 records to insert / update / upsert / delete                                        | `sobject_dml`                                       | Synchronous, per-record results in the response, one call                                                                     |
+| Same new values on every record a condition picks, more than 200 records or an unknown number | `bulk_dml` update by filter (`whereClause` + `set`) | The preview counts the matches, the update runs only for the approved count, and no record ID passes through the conversation |
+| More than 200 records, data already in the conversation                                       | `bulk_dml` with inline `records`                    | One job instead of N batches; Salesforce handles chunking                                                                     |
+| More than 200 records, data in a CSV the user has                                             | `bulk_dml` with **no** `records`                    | Opens a job the user fills by uploading the CSV from chat — the file never transits the LLM                                   |
+| Delete more than 200 records by ID                                                            | `bulk_dml(operation="delete", recordIds=…)`         | Records go to the Recycle Bin                                                                                                 |
+| Permanently delete (skip Recycle Bin)                                                         | `bulk_dml(operation="hardDelete", …)`               | Needs the **Bulk API Hard Delete** permission and explicit user approval                                                      |
+| Read up to a few hundred rows, aggregates, subqueries, TYPEOF                                 | `soql_query`                                        | REST; supports every SOQL clause; default `limit` 200                                                                         |
+| Export thousands of rows, or `soql_query` times out                                           | `bulk_query`                                        | PK-chunked extract; no GROUP BY / aggregates / OFFSET / TYPEOF / subqueries                                                   |
+| Include deleted or archived rows in an export                                                 | `bulk_query(queryAll=true)`                         |                                                                                                                               |
 
 Apex test-data factories in `assets/factories/` are **not** a bulk mechanism:
 Cirra cannot run anonymous Apex, so they only run inside a deployed test class
@@ -77,6 +78,68 @@ bulk_dml(
 
 The external ID field must exist and be flagged External ID — verify with
 `sobject_describe` first, or create it with `sobject_field_create`.
+
+### Update by filter (same values on every matching record)
+
+When the user describes the records by a condition ("every Contact in the
+Netherlands without a region") and every one of them gets the same new values,
+do not query their IDs. Pass the condition and the values; the server finds
+the records itself. Parameters and rules:
+`../../../shared/references/cirra-mcp-tools.md` ("Update by filter").
+
+1. **Describe** the object: the fields in `whereClause` and `set` must exist,
+   and the `set` values must be valid (picklist values, types).
+2. **Preview.** Call without `expectedCount`. It counts the matching records
+   and writes nothing:
+
+   ```
+   bulk_dml(
+     operation="update",
+     sObject="Contact",
+     whereClause="MailingCountry = 'NL' AND Region__c = null",
+     set={"Region__c": "EMEA"}
+   )
+   ```
+
+   To show the user a few of the records, run `soql_query` with the same
+   `whereClause` and `limit=5`.
+
+3. **Ask for approval** with the object, the condition, the new values and the
+   count. End your turn.
+4. **Run** the same call with `expectedCount` set to the approved count:
+
+   ```
+   bulk_dml(
+     operation="update",
+     sObject="Contact",
+     whereClause="MailingCountry = 'NL' AND Region__c = null",
+     set={"Region__c": "EMEA"},
+     expectedCount=250
+   )
+   ```
+
+   If the condition no longer matches exactly that many records, nothing is
+   written: preview again, show the new count and ask again.
+
+5. **Wait.** Up to 10,000 records it behaves like any job (`jobId` to wait
+   again). Above 10,000 the run returns an update job id (`buw_...`) and Cirra
+   AI keeps sending records on its own; call `bulk_dml(jobId="buw_...")` until
+   the result no longer has `timedOut: true`.
+6. **Verify** with `soql_query` and `fields=["COUNT(Id) total"]`. A condition
+   that excludes records already changed (`Region__c = null` above) should now
+   count 0, which also makes a rerun safe.
+
+When the records need **different** values (computed per row, or taken from
+the user's file), update by filter does not apply: use the Mass update
+pattern below.
+
+**Server without update by filter.** If the `bulk_dml` tool does not list
+`whereClause`, `set` and `expectedCount`, the server does not support it. Then
+the records have to be named one by one: `bulk_query` the IDs and pass
+`records=[{"Id": ..., <field>: <value>}, ...]`. Every ID passes through the
+conversation, so say so, and how many, when you ask for approval. If the user
+would rather not, they can export the IDs, add the new values and upload the
+CSV to an empty `update` job.
 
 ### Delete / hardDelete by ID
 
@@ -152,13 +215,18 @@ can write files, otherwise `fetch_more` with the cursor).
 
 ## End-to-end patterns
 
-### Mass update from an export
+### Mass update
 
-1. `bulk_query` the rows with the fields you need (`Id` plus the fields you
-   will change).
-2. Transform locally (or in context for small sets).
-3. `bulk_dml(operation="update", records=[...])` — or open an empty job and
-   let the user upload the edited CSV.
+**Same new values on every record a condition picks:** use update by filter
+(above). No export, no ID list.
+
+**Different values per record:**
+
+1. `bulk_query` the rows with `Id` plus the fields the new values depend on.
+2. Work out each row's new values locally (or in context for small sets).
+3. `bulk_dml(operation="update", records=[...])` — or, when the values come
+   from the user's own file, open an empty `update` job and let the user upload
+   the CSV.
 4. Verify with an aggregate `soql_query` (`COUNT(Id)` grouped by the changed
    field).
 
@@ -190,9 +258,21 @@ can write files, otherwise `fetch_more` with the cursor).
 - A job stuck in `InProgress` after several re-polls is usually blocked by
   a trigger or flow doing too much per chunk; `abort` and consult sf-apex /
   sf-flow.
-- `INVALID_OPERATION` on `hardDelete` means the user lacks the Bulk API Hard
-  Delete permission (grant via a permission set with sf-permissions, or fall
-  back to `delete`).
+- `INVALID_OPERATION` on `hardDelete` means the connected user lacks the Bulk
+  API Hard Delete permission. Tell the user and ask: grant it (sf-provisioning,
+  only when they ask for it) or fall back to `delete`.
+- **Rows fail for lack of access** (`INVALID_FIELD` on a field that is in the
+  schema, `INVALID_FIELD_FOR_INSERT_UPDATE`,
+  `INSUFFICIENT_ACCESS_OR_READONLY`): the connected user cannot write the
+  field or object. Stop and report which field and which user. Do not grant
+  access to finish the job: a change to the connected user's access is made
+  only when the user asks for it. See "Changes to the connected user's
+  own access" in `../../../shared/references/cirra-mcp-tools.md`.
+- `SELF_GRANT_NOT_CONFIRMED`: the server refused a change to the connected
+  user's own access. Show the user what the refusal lists and ask. Retry with
+  `confirmSelfGrant=true` only after they approve that change.
+- An update by filter that reports a different count than `expectedCount`
+  wrote nothing. Preview again and ask again with the new count.
 - Bulk API triggers still fire in chunks of 200 records, so bulkification
   bugs surface here exactly as with `sobject_dml`.
 
@@ -202,8 +282,11 @@ can write files, otherwise `fetch_more` with the cursor).
    picklist values before the job, not after 10,000 failures.
 2. **Sandbox first** — run the same job in a sandbox before production.
 3. **Get approval** — every `bulk_dml` operation, and especially
-   `hardDelete`, needs an explicit yes from the user.
+   `hardDelete`, needs an explicit yes from the user. For an update by
+   filter, the approval names the count the preview reported.
 4. **Keep the result** — record the `jobId`, counts and the failed-row list in
    the completion summary so the user can retry or audit.
 5. **Prefer CSV upload** for anything the user already has in a file; it
    avoids pasting thousands of rows into the conversation.
+6. **Prefer update by filter** whenever every matching record gets the same
+   values; it avoids passing thousands of IDs through the conversation.

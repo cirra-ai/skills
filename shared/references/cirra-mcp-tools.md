@@ -6,11 +6,23 @@ Every example in a SKILL.md or reference must match these shapes;
 CI on the most common mistakes. When the server schema and this page disagree,
 the server schema wins — update this page.
 
-All tools accept two optional connection selectors: `sf_user` (Salesforce
-username of the connection to use) and `cirra_ai_team` (team that owns that
-connection; must be passed together with `sf_user`). There is no `orgAlias`
+All tools take the same connection selectors: `context_handle` (recommended:
+the value `cirra_ai_init` returns, which names the team and Salesforce
+connection for the conversation), or `sf_user` (Salesforce username of the
+connection to use) with `cirra_ai_team` (team that owns that connection;
+only together with `sf_user`). A user with more than one team or account must
+pass one of the two, or the call is refused. There is no `orgAlias`
 parameter. Call `cirra_ai_init()` once before any other tool and read the
 instructions it returns.
+
+**Terms used on this page**
+
+| Term             | Meaning                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| connected user   | The Salesforce user the Cirra AI connection runs as. Every tool call acts as this user. Often an integration user            |
+| update by filter | A `bulk_dml` update that names the records by a SOQL condition (`whereClause`) and the new values (`set`), not by record IDs |
+| preview          | An update by filter without `expectedCount`: it counts the matching records and writes nothing                               |
+| self-grant       | A change that widens the connected user's own access (see "Changes to the connected user's own access" below)                |
 
 ---
 
@@ -96,14 +108,15 @@ loads data into the context window. See `mcp-pagination.md`.
 
 ### `sobject_dml` — up to ~200 records
 
-| Parameter         | Required             | Notes                                                                                                 |
-| ----------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `operation`       | yes                  | `insert`, `update`, `upsert`, `delete`. (Not `create`.) Ask for explicit user approval first          |
-| `sObject`         | yes                  | API name. (Not `sobjectType`.)                                                                        |
-| `records`         | insert/update/upsert | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. **Not used for delete** |
-| `recordIds`       | delete               | Array of record IDs to delete                                                                         |
-| `externalIdField` | upsert               | External ID field API name                                                                            |
-| `dmlOptions`      | no                   | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                     |
+| Parameter          | Required             | Notes                                                                                                 |
+| ------------------ | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `operation`        | yes                  | `insert`, `update`, `upsert`, `delete`. (Not `create`.) Ask for explicit user approval first          |
+| `sObject`          | yes                  | API name. (Not `sobjectType`.)                                                                        |
+| `records`          | insert/update/upsert | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. **Not used for delete** |
+| `recordIds`        | delete               | Array of record IDs to delete                                                                         |
+| `externalIdField`  | upsert               | External ID field API name                                                                            |
+| `dmlOptions`       | no                   | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                     |
+| `confirmSelfGrant` | no                   | Only after the user approved a self-grant. See "Changes to the connected user's own access"           |
 
 ```
 sobject_dml(operation="insert", sObject="Contact", records=[{ "LastName": "Ng", "AccountId": "001..." }])
@@ -114,15 +127,66 @@ For more than ~200 records use `bulk_dml`.
 
 ### `bulk_dml` — Bulk API 2.0 ingest job
 
-| Parameter         | Required          | Notes                                                                                                                                         |
-| ----------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operation`       | to start a job    | `insert`, `update`, `upsert`, `delete`, `hardDelete` (needs the Bulk API Hard Delete permission). Ask for approval first                      |
-| `sObject`         | to start a job    |                                                                                                                                               |
-| `records`         | no                | Inline rows. Omit `records` and `recordIds` to open a job the user fills by uploading a CSV from chat (the file never passes through the LLM) |
-| `recordIds`       | delete/hardDelete | Takes precedence over `records`                                                                                                               |
-| `externalIdField` | upsert            |                                                                                                                                               |
-| `jobId`           | to wait or abort  | Returned when the job is still running after the 90 s wait                                                                                    |
-| `abort`           | no                | With `jobId`                                                                                                                                  |
+| Parameter          | Required                   | Notes                                                                                                                                          |
+| ------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operation`        | to start a job             | `insert`, `update`, `upsert`, `delete`, `hardDelete` (needs the Bulk API Hard Delete permission). Ask for approval first                       |
+| `sObject`          | to start a job             |                                                                                                                                                |
+| `records`          | no                         | Inline rows. Omit `records` and `recordIds` to open a job the user fills by uploading a CSV from chat (the file never passes through the LLM)  |
+| `recordIds`        | delete/hardDelete          | Takes precedence over `records`                                                                                                                |
+| `externalIdField`  | upsert                     |                                                                                                                                                |
+| `whereClause`      | update by filter           | `update` only. A SOQL condition without `WHERE`, `ORDER BY` or `LIMIT`. Requires `set`                                                         |
+| `set`              | update by filter           | Field API names and the values (string, number, boolean or `null`) written to every matching record. Cannot include `Id`                       |
+| `expectedCount`    | to run an update by filter | The count the preview reported and the user approved. Without it the call is a preview and writes nothing                                      |
+| `confirmSelfGrant` | no                         | Only after the user approved a self-grant. See "Changes to the connected user's own access"                                                    |
+| `jobId`            | to wait or abort           | A Salesforce job id, a CSV upload handle (`bih_...`), or an update job (`buw_...`). Returned when the job is still running after the 90 s wait |
+| `abort`            | no                         | With `jobId`. For an update job it stops sending; changes already made stay                                                                    |
+
+#### Update by filter
+
+When every record that matches a condition gets the same new values, name the
+records by the condition instead of listing their IDs. No record ID passes
+through the conversation, and the update runs only for the count the user
+approved.
+
+```
+# 1. Preview: counts the matching records, writes nothing
+bulk_dml(
+  operation="update",
+  sObject="Contact",
+  whereClause="MailingCountry = 'NL' AND Region__c = null",
+  set={"Region__c": "EMEA"}
+)
+
+# 2. After the user approves that count: the same call plus expectedCount
+bulk_dml(
+  operation="update",
+  sObject="Contact",
+  whereClause="MailingCountry = 'NL' AND Region__c = null",
+  set={"Region__c": "EMEA"},
+  expectedCount=250
+)
+```
+
+- **Approval names the count.** Show the object, the condition, the new
+  values and the preview's count, and ask. Approval is the user's reply in the
+  conversation, or the instructions of a scheduled task they wrote that spell
+  out this change and allow this many records.
+- **The count is checked again when it runs.** If the condition no longer
+  matches exactly `expectedCount` records, nothing is written. Preview again,
+  show the new count and ask again. Never pass a count the user has not
+  approved.
+- **More than 10,000 matching records:** the run returns an update job id
+  (`buw_...`). Cirra AI keeps sending the records to Salesforce on its own.
+  Call `bulk_dml(jobId="buw_...")` to see how far it got, until the result no
+  longer has `timedOut: true`. `abort=true` stops it; changes already made
+  stay.
+- **Only for the same values on every record, and only for `update`.**
+  Different values per record need `records` or a CSV upload. Delete and
+  hardDelete still take `recordIds`.
+- **Not every server has it.** A server without update by filter does not list
+  `whereClause`, `set` and `expectedCount` among the `bulk_dml` parameters.
+  Check the tool's parameters before you choose; sf-data's
+  `bulk-operations-guide.md` says what to do without them.
 
 ### `tooling_api_dml` — one Tooling API record
 
@@ -179,6 +243,38 @@ JSON Patch paths may address array children by `name` or `fullName`
 | `permission_set_update`                           | `permissionSet`, `patch` (JSON Patch)                   | Object and field access, system permissions. Prefer over raw `ObjectPermissions`/`FieldPermissions` DML        |
 | `permission_set_assignments`                      | `operation` (`add`/`remove`), `permissionSets`, `users` | Names, labels or IDs accepted                                                                                  |
 | `group_create` / `group_update` / `group_members` | —                                                       | Public groups and queues                                                                                       |
+
+### Changes to the connected user's own access
+
+A change that widens the connected user's access is a change the user must
+ask for. Never make one to get another task past an error. That covers adding
+object, field, tab or system access to a permission set, permission set group
+or profile the connected user holds, and assigning the connected user a
+permission set.
+
+- **A call fails for lack of access** (`INVALID_FIELD` on a field that is in
+  the schema, `INVALID_FIELD_FOR_INSERT_UPDATE`,
+  `INSUFFICIENT_ACCESS_OR_READONLY`): stop. Tell the user which object, field or permission is missing
+  and which user lacks it, and ask what they want. Do not grant it as a step
+  of the task that failed.
+- **Never add access to a permission set, group or profile the user did not
+  name.** Everyone who holds it gets the access too.
+- **`confirmSelfGrant`.** Servers that enforce this refuse a self-grant with
+  `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`.
+  Set it only when the user explicitly asked for that change to the connected
+  user's access, or approved it after you showed them what the refusal lists.
+  Never set it on your own, for example to get past an error. A server that
+  does not list `confirmSelfGrant` does not check this; the rule above still
+  applies.
+
+| Tool                         | Refused without `confirmSelfGrant`                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sobject_dml`, `bulk_dml`    | Insert, update or upsert of `FieldPermissions`, `ObjectPermissions`, `SetupEntityAccess`, `PermissionSetTabSetting`, `PermissionSet`, `PermissionSetGroupComponent`, `PermissionSetAssignment` or `Profile` records that change what the connected user holds, or assign them a permission set. A `bulk_dml` CSV upload to one of these objects needs it when the job starts |
+| `permission_set_update`      | Changes to a permission set the connected user holds (assigned to them, owned by their profile, or in a group assigned to them)                                                                                                                                                                                                                                              |
+| `permission_set_assignments` | Assigning the connected user a permission set                                                                                                                                                                                                                                                                                                                                |
+| `profile_update`             | Changes to the connected user's own profile                                                                                                                                                                                                                                                                                                                                  |
+| `sobject_field_update`       | `flsUpdates` for the connected user's own profile                                                                                                                                                                                                                                                                                                                            |
+| `metadata_update`            | Updates to a `PermissionSet` or `PermissionSetGroup` the connected user holds                                                                                                                                                                                                                                                                                                |
 
 ---
 
