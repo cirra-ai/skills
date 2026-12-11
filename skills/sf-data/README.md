@@ -46,18 +46,19 @@ Request: "Create 251 test Account records with varying Industries for trigger te
 
 ### Common Operations
 
-| Operation        | Example Request                                                 |
-| ---------------- | --------------------------------------------------------------- |
-| Build Query      | "Write a SOQL query to get accounts with their contacts"        |
-| Optimize Query   | "Optimize this SOQL query for performance"                      |
-| Natural Language | "Who are our top 10 customers by revenue?"                      |
-| Execute Query    | "Query all Accounts with related Contacts"                      |
-| Create           | "Create 10 test Opportunities at various stages"                |
-| Bulk Insert      | "Insert 500 accounts from accounts.csv" (`bulk_dml` CSV upload) |
-| Bulk Export      | "Export all Contacts with their Account name" (`bulk_query`)    |
-| Update           | "Update Account 001xxx with new Industry"                       |
-| Delete           | "Delete all test records with Name LIKE 'Test%'"                |
-| Cleanup          | "Generate cleanup queries for all records created today"        |
+| Operation        | Example Request                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| Build Query      | "Write a SOQL query to get accounts with their contacts"                               |
+| Optimize Query   | "Optimize this SOQL query for performance"                                             |
+| Natural Language | "Who are our top 10 customers by revenue?"                                             |
+| Execute Query    | "Query all Accounts with related Contacts"                                             |
+| Create           | "Create 10 test Opportunities at various stages"                                       |
+| Bulk Insert      | "Insert 500 accounts from accounts.csv" (`bulk_dml` CSV upload)                        |
+| Bulk Export      | "Export all Contacts with their Account name" (`bulk_query`)                           |
+| Update           | "Update Account 001xxx with new Industry"                                              |
+| Bulk Update      | "Set Region to EMEA on every Contact in the Netherlands" (`bulk_dml` update by filter) |
+| Delete           | "Delete all test records with Name LIKE 'Test%'"                                       |
+| Cleanup          | "Generate cleanup queries for all records created today"                               |
 
 ## Execution Modes
 
@@ -101,17 +102,18 @@ This skill includes validation scripts that check SOQL queries and data operatio
 
 Authoritative signatures: `../../shared/references/cirra-mcp-tools.md`.
 
-| Operation   | MCP Tool                                                                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| Query       | `soql_query(sObject="Account", fields=["Id", "Name"], whereClause="Id != null", limit=200)`                       |
-| Create      | `sobject_dml(operation="insert", sObject="Account", records=[...])`                                               |
-| Update      | `sobject_dml(operation="update", sObject="Account", records=[{"Id": "...", ...}])`                                |
-| Delete      | `sobject_dml(operation="delete", sObject="Account", recordIds=["...", "..."])`                                    |
-| Upsert      | `sobject_dml(operation="upsert", sObject="Account", externalIdField="ExternalId__c", records=[...])`              |
-| Bulk DML    | `bulk_dml(operation="insert", sObject="Account", records=[...])` — omit `records` to open a CSV-upload job        |
-| Bulk export | `bulk_query(sObject="Contact", fields=["Id", "Name", "Account.Name"])`                                            |
-| Describe    | `sobject_describe(sObject="Account")`                                                                             |
-| Tooling     | `tooling_api_query(sObject="CustomField", fields=["Id", "DeveloperName"], whereClause="TableEnumOrId='Account'")` |
+| Operation             | MCP Tool                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Query                 | `soql_query(sObject="Account", fields=["Id", "Name"], whereClause="Id != null", limit=200)`                                       |
+| Create                | `sobject_dml(operation="insert", sObject="Account", records=[...])`                                                               |
+| Update                | `sobject_dml(operation="update", sObject="Account", records=[{"Id": "...", ...}])`                                                |
+| Delete                | `sobject_dml(operation="delete", sObject="Account", recordIds=["...", "..."])`                                                    |
+| Upsert                | `sobject_dml(operation="upsert", sObject="Account", externalIdField="ExternalId__c", records=[...])`                              |
+| Bulk DML              | `bulk_dml(operation="insert", sObject="Account", records=[...])` — omit `records` to open a CSV-upload job                        |
+| Bulk update by filter | `bulk_dml(operation="update", sObject="Account", whereClause="...", set={...})` previews the count; add `expectedCount` to run it |
+| Bulk export           | `bulk_query(sObject="Contact", fields=["Id", "Name", "Account.Name"])`                                                            |
+| Describe              | `sobject_describe(sObject="Account")`                                                                                             |
+| Tooling               | `tooling_api_query(sObject="CustomField", fields=["Id", "DeveloperName"], whereClause="TableEnumOrId='Account'")`                 |
 
 `sobject_dml` takes up to 200 records per call; `bulk_dml`/`bulk_query` are Bulk API 2.0
 jobs that wait 90 s and then return a `jobId` to re-poll or abort.
