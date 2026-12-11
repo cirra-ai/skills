@@ -89,7 +89,7 @@ def test_valid_upsert_passes():
 
 
 def test_invalid_operation_fails():
-    result = validate_data_params(_dml_input("merge"))
+    result = validate_data_params(_dml_input("create"))
     assert result["status"] == "fail"
     messages = [e["message"] for e in result["errors"]]
     assert any("Invalid operation" in m for m in messages)
