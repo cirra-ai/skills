@@ -101,8 +101,10 @@ the records itself. Parameters and rules:
    )
    ```
 
-   To show the user a few of the records, run `soql_query` with the same
-   `whereClause` and `limit=5`.
+   Show the user the count, and any sample values the response carries. Do
+   not query the matching records to show examples: that puts their IDs in the
+   conversation, which an update by filter avoids. Query a few only when the
+   user asks to see them.
 
 3. **Ask for approval** with the object, the condition, the new values and the
    count. End your turn.
