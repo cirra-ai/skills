@@ -2,7 +2,7 @@
 name: sf-permissions
 plugin: cirra-ai-sf
 metadata:
-  version: 2.1.3
+  version: 2.1.4
 argument-hint: '[hierarchy|audit|analyze|create|clone|update|delete|assign|profile|agent-access] ...'
 description: >
   Permission Set and Profile analysis, hierarchy viewer, and "Who has X?" auditing. Use when
@@ -111,7 +111,7 @@ All permission operations go through MCP tools regardless of mode. The mode dete
 
 **CRITICAL**: Always call `cirra_ai_init()` FIRST before any Cirra AI operations! Every write (create, patch, assign, delete) must be presented as a plan and explicitly approved by the user before it runs.
 
-**CRITICAL: the connected user's own access.** The connected user is the Salesforce user the Cirra AI connection runs as, often an integration user. Change a permission set, group or profile it holds, or assign it a permission set, only when the user asked for that change. Never do it to get another task past an access error. When the plan touches the connected user's access, say so in plain words. Servers that enforce this refuse such a change with `SELF_GRANT_NOT_CONFIRMED` unless the call carries `confirmSelfGrant=true`. Pass it only for the change in the plan the user approved, or for what a refusal lists once they approve it; never on your own. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
+**CRITICAL: the connected user's own access.** The connected user is the Salesforce user the Cirra AI connection runs as, often an integration user. Change a permission set, group or profile it holds, or assign it a permission set, only when the user asked for that change. Never do it to get another task past an access error. When the plan touches the connected user's access, say so in plain words. The plan the user approved is the only guard: no tool asks for a confirmation, and the server does not refuse such a change. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
 
 ---
 
@@ -700,7 +700,6 @@ Examples:
 | Issue                                              | Solution                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No results for permission query                    | Check if PS exists; use correct API name                                                                                                                                                                                                                                                                                                                   |
-| `SELF_GRANT_NOT_CONFIRMED`                         | The change widens the connected user's own access. Show the user what the refusal lists and ask. Retry with `confirmSelfGrant=true` only after they approve that change; never set it on your own.                                                                                                                                                         |
 | Missing field permissions                          | The profile does not grant the field. Say so, then grant it with a permission set (existing, or a new minimal one) assigned to the user. `profile_describe` can confirm the gap. `profile_update` only when the user explicitly prefers a profile change.                                                                                                  |
 | PSG shows "Outdated"                               | PSG needs to be recalculated in Setup                                                                                                                                                                                                                                                                                                                      |
 | Can't find user's permissions                      | Check both direct PS and PSG assignments                                                                                                                                                                                                                                                                                                                   |
