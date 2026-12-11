@@ -241,7 +241,7 @@ def validate_skill(skill_name: str) -> list[Issue]:
         # === 1.5 Cross-References ===
         follow_up = case.get("follow_up_skills", "")
         if follow_up and follow_up != "none" and follow_up != "n/a":
-            for skill_ref in re.findall(r"`(sf-[a-z]+)`", follow_up):
+            for skill_ref in re.findall(r"`(sf-[a-z][-a-z]*)`", follow_up):
                 if not (SKILLS_DIR / skill_ref).exists():
                     issues.append(Issue(
                         skill_name, name, "1.5 Cross-References",
