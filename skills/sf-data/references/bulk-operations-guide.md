@@ -285,7 +285,7 @@ can write files, otherwise `fetch_more` with the cursor).
 - **Rows fail for lack of access** (`INVALID_FIELD` on a field that is in the
   schema, `INVALID_FIELD_FOR_INSERT_UPDATE`,
   `INSUFFICIENT_ACCESS_OR_READONLY`): the connected user cannot write the
-  field or object. Tell the user which access is missing and which Salesforce user lacks it, and ask what they want to do next. Do not grant the access to finish the task. A change to the connected user's access is made only when the user asks for it. See "Changes to the connected user's
+  field or object. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change. A change to the connected user's access is made only when the user asks for it. See "Changes to the connected user's
   own access" in `../../../shared/references/cirra-mcp-tools.md`.
 - An update by filter that reports a different count than `expectedCount`
   wrote nothing. Preview again and ask again with the new count.
