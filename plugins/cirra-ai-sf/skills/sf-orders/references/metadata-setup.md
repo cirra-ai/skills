@@ -15,7 +15,7 @@ sobject_field_create(
   fieldType="Checkbox",
   label="Label Email Sent",
   description="Indicates whether the return shipping label has been emailed to the customer",
-  defaultValue=false
+  properties={"defaultValue": "false"}
 )
 ```
 

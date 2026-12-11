@@ -30,7 +30,7 @@ Employee Agents (Agentforce) require explicit access via the `agentAccesses` ele
 metadata_create(type="PermissionSet", metadata=[{"fullName": "Case_Assist_Access", "label": "Case Assist Agent Access", "hasActivationRequired": false, "agentAccesses": [{"agentName": "Case_Assist", "enabled": true}]}])
 
 # Or add access to an existing PS (JSON Patch)
-metadata_update(type="PermissionSet", fullName="Sales_Agent_Users", patch=[{"op": "add", "path": "/agentAccesses/-", "value": {"agentName": "Case_Assist", "enabled": true}}])
+metadata_update(type="PermissionSet", fullName="Sales_Agent_Users", patch=[{"op": "add", "path": "/agentAccesses/-", "value": {"agentName": "Case_Assist", "enabled": true}}], upsert=False)
 # equivalent: permission_set_update(permissionSet="Sales_Agent_Users", patch=[...same patch...])
 
 # Assign to users

@@ -219,9 +219,18 @@ Rules:
   subqueries. For those use `soql_query`.
 - `queryAll=true` includes deleted and archived rows (useful for Recycle Bin
   audits and for finding rows to `hardDelete`).
-- Same `jobId` / `abort` handling as `bulk_dml`.
+- `jobId` waits for a job still running after the 90 s wait, as for
+  `bulk_dml`. There is no `abort` on `bulk_query`.
+- **Results come in parts.** A reply with `nextLocator` has more records:
+  call again with the same `jobId` and `locator` set to that value, until a
+  reply has no `nextLocator`. Do not split an export into filtered queries
+  to get past the size of one part.
 
-Large results come back paginated or as an artifact — follow
+```
+bulk_query(jobId="7508b00000QRSTUAA4", locator="MTAwMDA")   # next part
+```
+
+Each part comes back paginated or as an artifact — follow
 `mcp-pagination.md` (download `artifactAccess.downloadUrl` when the host
 can write files, otherwise `fetch_more` with the cursor).
 

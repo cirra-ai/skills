@@ -3,8 +3,10 @@
 The single source of truth for how Cirra skills call the Cirra AI MCP Server.
 Every example in a SKILL.md or reference must match these shapes;
 `scripts/check_mcp_signatures.py` (run by `scripts/validate-skills.sh`) fails
-CI on the most common mistakes. When the server schema and this page disagree,
-the server schema wins — update this page.
+CI on the most common mistakes and checks every call against the server's live
+tool catalog: pull requests against the develop server, publishing against
+prod. This page describes the develop server. When the server schema and this
+page disagree, the server schema wins — update this page.
 
 All tools take the same connection selectors: `context_handle` (recommended:
 the value `cirra_ai_init` returns, which names the team and Salesforce
@@ -39,6 +41,7 @@ instructions it returns.
 | `limit`        | no       | Default **200**. Never put `LIMIT` inside `whereClause`                                                      |
 | `groupBy`      | no       | GROUP BY clause for aggregate queries                                                                        |
 | `havingClause` | no       | HAVING clause; requires `groupBy`                                                                            |
+| `queryAll`     | no       | Also return deleted records in the Recycle Bin and archived tasks and events (with `IsDeleted = true`)       |
 | `pageSize`     | no       | Page size when the response paginates                                                                        |
 
 There is **no `query=` parameter**. A raw SOQL string is not accepted.
@@ -82,19 +85,24 @@ Finds Apex, Flows and other Tooling records that reference a string. Data SOSL
 
 ### `bulk_query` — Bulk API 2.0 query job
 
-| Parameter     | Required         | Notes                                                                        |
-| ------------- | ---------------- | ---------------------------------------------------------------------------- |
-| `sObject`     | to start a job   |                                                                              |
-| `fields`      | to start a job   | Child-to-parent fields allowed; no subqueries or aggregates                  |
-| `whereClause` | no               | Omit to export every row                                                     |
-| `orderBy`     | no               | Disables PK chunking; avoid for large extracts                               |
-| `limit`       | no               | Also disables PK chunking; omit for bulk extracts                            |
-| `queryAll`    | no               | Include deleted and archived rows                                            |
-| `jobId`       | to wait or abort | Pass back the id returned when the job was still running after the 90 s wait |
-| `abort`       | no               | With `jobId`, cancel the job                                                 |
+| Parameter     | Required          | Notes                                                                        |
+| ------------- | ----------------- | ---------------------------------------------------------------------------- |
+| `sObject`     | to start a job    |                                                                              |
+| `fields`      | to start a job    | Child-to-parent fields allowed; no subqueries or aggregates                  |
+| `whereClause` | no                | Omit to export every row                                                     |
+| `orderBy`     | no                | Disables PK chunking; avoid for large extracts                               |
+| `limit`       | no                | Also disables PK chunking; omit for bulk extracts                            |
+| `queryAll`    | no                | Include deleted and archived rows                                            |
+| `jobId`       | to wait           | Pass back the id returned when the job was still running after the 90 s wait |
+| `locator`     | for the next part | With `jobId`: the `nextLocator` of the previous reply                        |
 
 Not supported: `GROUP BY`, aggregates, `OFFSET`, `TYPEOF`, parent-to-child
 subqueries.
+
+Large results come back in parts, each sized to fit one file. A reply with
+`nextLocator` has more records: call again with the same `jobId` and `locator`
+set to that value, until a reply has no `nextLocator`. Do not split an export
+into filtered queries to get past the size of one part.
 
 ### `fetch_more` — next page of a large response
 
@@ -108,22 +116,29 @@ loads data into the context window. See `mcp-pagination.md`.
 
 ### `sobject_dml` — up to ~200 records
 
-| Parameter          | Required             | Notes                                                                                                 |
-| ------------------ | -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `operation`        | yes                  | `insert`, `update`, `upsert`, `delete`. (Not `create`.) Ask for explicit user approval first          |
-| `sObject`          | yes                  | API name. (Not `sobjectType`.)                                                                        |
-| `records`          | insert/update/upsert | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. **Not used for delete** |
-| `recordIds`        | delete               | Array of record IDs to delete                                                                         |
-| `externalIdField`  | upsert               | External ID field API name                                                                            |
-| `dmlOptions`       | no                   | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                     |
-| `confirmSelfGrant` | no                   | Only after the user approved a self-grant. See "Changes to the connected user's own access"           |
+| Parameter          | Required                    | Notes                                                                                                                        |
+| ------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `operation`        | yes                         | `insert`, `update`, `upsert`, `delete`, `undelete`, `merge`, `convert`. (Not `create`.) Ask for explicit user approval first |
+| `sObject`          | yes                         | API name. (Not `sobjectType`.)                                                                                               |
+| `records`          | insert/update/upsert, merge | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. For one `merge`, exactly the main record kept  |
+| `recordIds`        | delete, undelete, merge     | Records to delete, to restore from the Recycle Bin (at most 200), or the 1–2 records merged into the main record             |
+| `externalIdField`  | upsert                      | External ID field API name                                                                                                   |
+| `mergeRequests`    | several merges              | Instead of `records` + `recordIds`: up to 200 `{record, recordIds}` merges of the same object, each its own transaction      |
+| `leadConverts`     | convert                     | Up to 100 lead conversions; each needs `leadId` and a converted `convertedStatus`                                            |
+| `dmlOptions`       | no                          | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                                            |
+| `confirmSelfGrant` | no                          | Only after the user approved a self-grant. See "Changes to the connected user's own access"                                  |
 
 ```
 sobject_dml(operation="insert", sObject="Contact", records=[{ "LastName": "Ng", "AccountId": "001..." }])
 sobject_dml(operation="delete", sObject="Contact", recordIds=["003...", "003..."])
 ```
 
-For more than ~200 records use `bulk_dml`.
+`merge` (Lead, Contact, Account, Individual) deletes the merged records and
+moves their related records to the main one. `undelete` cannot restore
+records that were permanently deleted (find candidates with `soql_query`
+`queryAll=true` and `IsDeleted = true`). Treat a lead `convert` as permanent.
+For more than ~200 records use `bulk_dml`, which cannot merge, undelete or
+convert.
 
 ### `bulk_dml` — Bulk API 2.0 ingest job
 
@@ -199,14 +214,14 @@ Tooling objects. For `TraceFlag` prefer `LogType = USER_DEBUG`.
 
 ## Metadata API
 
-| Tool                | Required                                    | Notes                                                                                                                                                                                                                                  |
-| ------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `metadata_describe` | —                                           | Lists the metadata types the org supports                                                                                                                                                                                              |
-| `metadata_list`     | `type`                                      | Lists components of a type (optionally by folder)                                                                                                                                                                                      |
-| `metadata_read`     | `type`, `fullNames`                         | `format` = `json` (default), `xml` (retrieve files) or `source` (DX source files). Reading a parent (`CustomObject:Obj`) returns its children                                                                                          |
-| `metadata_create`   | `type`, `metadata` (array)                  | Each record needs `fullName`. **Not for CustomField** — use `sobject_field_create` so FLS is granted                                                                                                                                   |
-| `metadata_update`   | `type` + `metadata` or `fullName` + `patch` | `metadata` **replaces the whole component** for ApprovalProcess, Layout, Flow, StandardValueSet, GlobalValueSet: read, merge, resend — or use `patch` (JSON Patch, applied server-side). `upsert=true` for Flows creates a new version |
-| `metadata_delete`   | `type`, `fullNames`                         | Destructive. `CustomField` and `CustomObject` also take `confirmDelete`: see below                                                                                                                                                     |
+| Tool                | Required                                    | Notes                                                                                                                                                                                                                                                                                                 |
+| ------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metadata_describe` | —                                           | Lists the metadata types the org supports                                                                                                                                                                                                                                                             |
+| `metadata_list`     | `type`                                      | Lists components of a type (optionally by folder)                                                                                                                                                                                                                                                     |
+| `metadata_read`     | `type`, `fullNames`                         | `format` = `json` (default), `xml` (retrieve files) or `source` (DX source files). Reading a parent (`CustomObject:Obj`) returns its children                                                                                                                                                         |
+| `metadata_create`   | `type`, `metadata` (array)                  | Each record needs `fullName`. **Not for CustomField** — use `sobject_field_create` so FLS is granted                                                                                                                                                                                                  |
+| `metadata_update`   | `type` + `metadata` or `fullName` + `patch` | `metadata` **replaces the whole component** for ApprovalProcess, Layout, Flow, StandardValueSet, GlobalValueSet: read, merge, resend — or use `patch` (JSON Patch, applied server-side). Pass `upsert` explicitly: `false` updates, `true` creates a missing component and gives a Flow a new version |
+| `metadata_delete`   | `type`, `fullNames`                         | Destructive. `CustomField` and `CustomObject` also take `confirmDelete`: see below                                                                                                                                                                                                                    |
 
 JSON Patch paths may address array children by `name` or `fullName`
 (`/decisions/My_Decision`, `/fields/My_Field__c`); numeric indices always work.
@@ -238,7 +253,7 @@ uses them. Do not pass it for other metadata types.
 
 | Tool                                        | Purpose                                                                                         |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `sobjects_list`                             | List objects in the org                                                                         |
+| `sobjects_list`                             | List objects in the org (`customObjectsOnly` is required: `false` lists every object)           |
 | `sobject_describe`                          | Fields, relationships and record types of one object (`sObject` = API name, label or ID)        |
 | `sobject_create`                            | Create a custom object (regular objects; CMDT and Custom Settings go through `metadata_create`) |
 | `sobject_update`                            | Update object properties (label, description, sharing model…)                                   |
@@ -253,17 +268,17 @@ uses them. Do not pass it for other metadata types.
 
 ## Users, profiles, permissions
 
-| Tool                                              | Required                                                | Notes                                                                                                          |
-| ------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `user_describe`                                   | `user`                                                  | Full user metadata by name, username, email or ID                                                              |
-| `user_create`                                     | —                                                       | Create a user (optionally cloned from a template user)                                                         |
-| `user_update`                                     | `user`, `operation`                                     | `activate`, `deactivate`, `freeze`, `unfreeze`, `reset_password`, `unlock_password`, `update` (+ `properties`) |
-| `profile_describe`                                | profile                                                 |                                                                                                                |
-| `profile_update`                                  | `profile`, `patch` (JSON Patch)                         | Object permissions, FLS, tab visibility, system permissions                                                    |
-| `profile_clone`                                   | —                                                       |                                                                                                                |
-| `permission_set_update`                           | `permissionSet`, `patch` (JSON Patch)                   | Object and field access, system permissions. Prefer over raw `ObjectPermissions`/`FieldPermissions` DML        |
-| `permission_set_assignments`                      | `operation` (`add`/`remove`), `permissionSets`, `users` | Names, labels or IDs accepted                                                                                  |
-| `group_create` / `group_update` / `group_members` | —                                                       | Public groups and queues                                                                                       |
+| Tool                                              | Required                                                                | Notes                                                                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `user_describe`                                   | `user`                                                                  | Full user metadata by name, username, email or ID                                                              |
+| `user_create`                                     | `firstName`, `lastName`, `email`, `username`                            | Create a user (optionally cloned from a `template` user)                                                       |
+| `user_update`                                     | `user`, `operation`                                                     | `activate`, `deactivate`, `freeze`, `unfreeze`, `reset_password`, `unlock_password`, `update` (+ `properties`) |
+| `profile_describe`                                | `profile`, `permissionTypes`, `sObject`                                 |                                                                                                                |
+| `profile_update`                                  | `profile`, `patch` (JSON Patch)                                         | Object permissions, FLS, tab visibility, system permissions                                                    |
+| `profile_clone`                                   | `profile`, `clonedProfileName`                                          |                                                                                                                |
+| `permission_set_update`                           | `permissionSet`, `patch` (JSON Patch)                                   | Object and field access, system permissions. Prefer over raw `ObjectPermissions`/`FieldPermissions` DML        |
+| `permission_set_assignments`                      | `operation` (`add`/`remove`), `permissionSets`, `users`                 | Names, labels or IDs accepted                                                                                  |
+| `group_create` / `group_update` / `group_members` | `name` + `type`; `group` + `properties`; `operation`, `groups`, `users` | Public groups and queues                                                                                       |
 
 ### Changes to the connected user's own access
 
@@ -311,7 +326,7 @@ permission set.
 | `cms_content` / `cms_delivery`                   | Salesforce CMS authoring and delivery. `cms_content` also manages a channel's search settings (`get_searchable_content_types`, `set_searchable_content_type`, `get_search_indexes`, `run_search_index`; authoring `channelId`). `cms_delivery` `list_site_contents` reads an Experience Cloud site's published content by `communityId`, legacy CMS workspaces included |
 | `experience_site_read` / `experience_site_write` | Experience Cloud sites: `list_sites` (optional `status`), `get_site`, `list_templates`; `create_site` (`name`, `templateName`; optional `urlPathPrefix`, `description`, `templateParams`) and `publish_site`. `communityId` is the site's Network ID (`0DB...`) from `list_sites`. Create and publish run in the background and return a `jobId`                        |
 | `devops_read` / `devops_write`                   | DevOps Center: `get_pipeline`, `get_work_item`; `create_work_item`, `update_work_item_status`, `sync_work_item`, `open_review`, `validate_promotion`, `promote`                                                                                                                                                                                                         |
-| `link_build`                                     | Build a Setup or record link for the user                                                                                                                                                                                                                                                                                                                               |
+| `link_build`                                     | Build a link to a Setup page for the user: `type="setup"` and `setupConfig` (`type` = the kind of page, such as `Object`, `Field`, `Flow`, `Permission Set` or `User`; plus `sObjectNameOrId` and `artifactNameOrId`). It builds no record or Experience Cloud site links                                                                                               |
 | `sf_connection_manage`                           | Manage Salesforce connections                                                                                                                                                                                                                                                                                                                                           |
 | `logout`                                         | End the Cirra session                                                                                                                                                                                                                                                                                                                                                   |
 
