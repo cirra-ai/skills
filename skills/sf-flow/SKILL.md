@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.9
+  version: 2.5.10
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -1949,14 +1949,14 @@ tooling_api_query(
 | From Skill  | To sf-flow | When                                                                                            |
 | ----------- | ---------- | ----------------------------------------------------------------------------------------------- |
 | sf-apex     | → sf-flow  | "Create Flow wrapper for Apex logic" (`@InvocableMethod`, incl. Apex that performs the callout) |
-| sf-metadata | → sf-flow  | "Create HTTP Callout Flow" once the Named Credential / External Service registration exists     |
+| sf-metadata | → sf-flow  | "Create HTTP Callout Flow" once the Named Credential exists and its secret is set in Setup      |
 
-| From sf-flow | To Skill      | When                                                                                  |
-| ------------ | ------------- | ------------------------------------------------------------------------------------- |
-| sf-flow      | → sf-metadata | "Describe Invoice\_\_c" (verify fields before flow)                                   |
-| sf-flow      | → sf-apex     | External callout logic is easier in an `@InvocableMethod` than an HTTP Callout action |
-| sf-flow      | → sf-metadata | Named Credentials / External Services the callout action depends on                   |
-| sf-flow      | → sf-data     | "Create 200 test Accounts" (after deploy)                                             |
+| From sf-flow | To Skill      | When                                                                                                                                                                                                                          |
+| ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sf-flow      | → sf-metadata | "Describe Invoice\_\_c" (verify fields before flow)                                                                                                                                                                           |
+| sf-flow      | → sf-apex     | External callout logic is easier in an `@InvocableMethod` than an HTTP Callout action                                                                                                                                         |
+| sf-flow      | → sf-metadata | Named Credential / External Credential metadata only. A retrieve omits the password, token, or certificate; set that principal in Setup. There is no Connect REST tool for it, and a metadata deploy is not a working callout |
+| sf-flow      | → sf-data     | "Create 200 test Accounts" (after deploy)                                                                                                                                                                                     |
 
 **Deployment**: sf-flow deploys its own flows — `metadata_create` / `metadata_update` (Phase 4 above), then `metadata_update(type="FlowDefinition", ...)` to activate. There is no separate deploy skill.
 
