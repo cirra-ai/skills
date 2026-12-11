@@ -264,7 +264,12 @@ else
   fi
   if [[ $SYNCED -gt 0 ]]; then
     echo "  Synced $SYNCED skill(s) into plugin(s)."
-  elif [[ $REMOVED -eq 0 ]]; then
+  fi
+  if [[ $STALE -gt 0 ]]; then
+    echo "$STALE plugin copy mismatch(es) left in place. Fix the plugin: key or remove the copy by hand."
+    exit 1
+  fi
+  if [[ $SYNCED -eq 0 && $REMOVED -eq 0 ]]; then
     echo "All plugin skills already in sync."
   fi
 fi

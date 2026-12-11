@@ -7,7 +7,7 @@ Salesforce Experience Cloud skill for AI coding tools. List and inspect Experien
 - **List and inspect sites**: Every site visible to you, with its status, URL, and site ID, so later requests act on the right one.
 - **Templates**: The Experience Builder templates available for a new site, by their exact names.
 - **Create a site**: Builds a new site from a template, after checking the name and URL prefix and showing you the plan for approval. Creation runs in the background; the skill tracks the job.
-- **Publish a site**: Makes a site's Experience Builder changes live, after its own explicit approval. The skill says when a publish would take a never-published site live.
+- **Publish a site**: Starts publishing a site's Experience Builder changes, after its own explicit approval, and reports them live only when the background job finishes. The skill says when a publish would take a never-published site live.
 - **Site content**: The CMS content a site serves, including sites on legacy CMS workspaces.
 - **Clear limits**: Says which settings (activation, members, audiences, moderation, branding, pages) are changed in Experience Builder or Experience Workspaces rather than through Cirra AI.
 

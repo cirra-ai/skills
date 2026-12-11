@@ -78,7 +78,9 @@ When building agents with Flow actions:
 │     └── Create object/field definitions                                     │
 │                                                                             │
 │  2. sf-metadata (if external API)                                           │
-│     └── Connected App, Named Credential, External Service registration      │
+│     └── Named Credential / External Credential metadata. The secret         │
+│         (password, token, certificate) is not in a retrieve and is set      │
+│         in Setup. There is no Connect REST tool for it.                     │
 │                                                                             │
 │  3. sf-apex (if custom logic or a callout is needed)                        │
 │     └── Create @InvocableMethod classes (deployed by sf-apex)               │
@@ -142,17 +144,17 @@ actions:
 
 ## Cross-Skill Integration Table
 
-| From Skill  | To sf-flow | When                                                                    |
-| ----------- | ---------- | ----------------------------------------------------------------------- |
-| sf-apex     | → sf-flow  | "Create Flow wrapper for Apex logic" (incl. Apex that does the callout) |
-| sf-metadata | → sf-flow  | "Create HTTP Callout Flow" once the External Service is registered      |
+| From Skill  | To sf-flow | When                                                                                       |
+| ----------- | ---------- | ------------------------------------------------------------------------------------------ |
+| sf-apex     | → sf-flow  | "Create Flow wrapper for Apex logic" (incl. Apex that does the callout)                    |
+| sf-metadata | → sf-flow  | "Create HTTP Callout Flow" once the Named Credential exists and its secret is set in Setup |
 
-| From sf-flow | To Skill      | When                                                              |
-| ------------ | ------------- | ----------------------------------------------------------------- |
-| sf-flow      | → sf-metadata | "Describe Invoice\_\_c" (verify fields before flow)               |
-| sf-flow      | → sf-apex     | Callout logic belongs in an `@InvocableMethod`                    |
-| sf-flow      | → sf-metadata | Named Credential / External Service the callout action depends on |
-| sf-flow      | → sf-data     | "Create 200 test Accounts" (after deploy)                         |
+| From sf-flow | To Skill      | When                                                                                                |
+| ------------ | ------------- | --------------------------------------------------------------------------------------------------- |
+| sf-flow      | → sf-metadata | "Describe Invoice\_\_c" (verify fields before flow)                                                 |
+| sf-flow      | → sf-apex     | Callout logic belongs in an `@InvocableMethod`                                                      |
+| sf-flow      | → sf-metadata | Named Credential / External Credential metadata only. The secret is set in Setup, not by the deploy |
+| sf-flow      | → sf-data     | "Create 200 test Accounts" (after deploy)                                                           |
 
 Deployment is done by sf-flow itself: `metadata_create` / `metadata_update` (JSON), then `tooling_api_query` on `Flow` to verify the version, then `metadata_update` on `FlowDefinition` to activate on request.
 
