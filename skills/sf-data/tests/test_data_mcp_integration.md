@@ -331,7 +331,7 @@ result = MCPDataValidator().validate({
     "tool": "sobject_dml",
     "params": {
         "sObject": "Account",
-        "operation": "merge",
+        "operation": "create",
         "records": [{"Name": "Test"}]
     }
 })
