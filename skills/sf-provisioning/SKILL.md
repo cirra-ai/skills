@@ -2,7 +2,7 @@
 name: sf-provisioning
 plugin: cirra-ai-sf
 metadata:
-  version: 1.1.4
+  version: 1.1.5
 argument-hint: '[create-user|grant|revoke|deactivate|mirror] {user|capability} ...'
 description: >
   Salesforce user and access provisioning expert. Use whenever the user wants to create a
@@ -145,8 +145,10 @@ can be deactivated but never deleted — so this matters more here than for most
 3. **Discover conventions** (the Golden Rule). Query recent active users of the same archetype and
    read off: username pattern, profile, license, alias style, locale/timezone/language/email
    encoding. See the Discovery Cookbook below. Use `soql_query` for the multi-user scan; once you
-   have picked one comparable user, `user_describe(user="<username>")` gives its full setup
-   (profile, license, role, locale, permission sets) in one call.
+   have picked one comparable user, `user_describe(user="<username>")` returns its User record
+   (`ProfileId`, `UserRoleId`, alias, locale, time zone, language, email encoding). It does not
+   return the profile name, the license or permission set assignments: read those with
+   `soql_query` (Discovery Cookbook).
 4. **Choose least-privilege license + profile.** Match what comparable users have. Do not consume a
    full `Salesforce` license when a `Salesforce Limited Access - Free` (or Platform/Identity)
    license fits. Confirm the license has available seats (`UserLicense`).
@@ -160,8 +162,9 @@ can be deactivated but never deleted — so this matters more here than for most
    profile/locale/conventions, overriding only `firstName`, `lastName`, `username`, `email`. Fall
    back to `profile` + `properties` only when no good template exists.
 9. **Assign permission set(s)** with `permission_set_assignments` (operation `add`).
-10. **Verify** with `user_describe(user="<new username>")` (profile, alias, locale, assigned
-    permission sets) and confirm the permission set assignment took.
+10. **Verify** with `user_describe(user="<new username>")` (`ProfileId`, alias, locale) and
+    confirm the permission set assignment took with a `PermissionSetAssignment` query:
+    `user_describe` does not return assignments.
 11. **Offer the set-password email — never send it automatically.** A user created
     via the API does **not** receive the welcome/set-password email. That email is
     only triggered by the UI's "Generate new password and notify user immediately"
@@ -323,9 +326,10 @@ want the access, continue with Grant Capability.
    (`user_update(user="<username>", operation="deactivate")` — frees the license) or **freeze**
    (`user_update(user="<username>", operation="freeze")` — immediate lock-out, keeps the license;
    `operation="unfreeze"` reverses it) for offboarding. Remember users cannot be deleted.
-3. **Read the user first** with `user_describe(user="<username>")` — profile, license, role,
-   active/frozen state and permission set assignments in one call — so the plan lists exactly
-   what is being removed.
+3. **Read the user first**, so the plan lists exactly what is being removed:
+   `user_describe(user="<username>")` returns the User record with its active and frozen state,
+   and a `PermissionSetAssignment` query (Discovery Cookbook) lists the user's permission sets
+   and permission set groups. `user_describe` does not return assignments.
 4. **Check dependencies before deactivating** with `soql_query` — record ownership, running
    automation owned by the user, integration usage. Surface these.
 5. **Present plan → approve → execute → verify.** Verify the freeze state on the read side with
@@ -337,10 +341,11 @@ want the access, continue with Grant Capability.
 "Give them the same access as <person>."
 
 1. **`cirra_ai_init`**.
-2. **Read the model user** fully with `user_describe(user="<model user>")` — it returns the
-   profile, license, role, locale settings and all assigned permission sets / permission set
-   groups in one call. Fall back to `soql_query` on `PermissionSetAssignment` only if you need
-   to cross-check group vs direct assignments.
+2. **Read the model user.** `user_describe(user="<model user>")` returns its User record
+   (`ProfileId`, `UserRoleId`, locale settings). It does not return permission set
+   assignments: list those with `soql_query` on `PermissionSetAssignment` (the query in the
+   Discovery Cookbook), and tell direct assignments from permission set groups by
+   `PermissionSetGroupId`.
 3. **Resolve new-user identity fields** — `firstName`, `lastName`, `username`, `email` — and
    check username availability with `soql_query`.
 4. **Present the plan and get approval. End your turn.** The plan must enumerate the cloned
@@ -349,7 +354,8 @@ want the access, continue with Grant Capability.
    profile/locale.
 6. **Replicate permission sets** — cloning a user does **not** copy permission set assignments, so
    assign each one the model user has with `permission_set_assignments` (operation `add`).
-7. **Verify** with `user_describe(user="<new username>")` and confirm every expected PS assignment took.
+7. **Verify** with a `PermissionSetAssignment` query for the new username that every expected
+   assignment took.
 8. **Report**: a compact table of the final setup and a `link_build` to the user setup record.
 
 ---
@@ -426,8 +432,8 @@ Use the real field API name (`Object.Field`). A profile-owned parent
 (`IsOwnedByProfile = true`) is the profile's hidden permission set — that row is what the
 profile grants. It is not a permission set you assign.
 
-**What a comparable user is actually assigned (the convention to copy)** — for a single
-user prefer `user_describe(user="<model user>")`; use SOQL when comparing several:
+**What a comparable user is actually assigned (the convention to copy)** — `user_describe`
+does not return assignments, so query them, for one user or several:
 
 ```
 SELECT Assignee.Username, PermissionSet.Name, PermissionSet.Label
@@ -450,7 +456,7 @@ SELECT Id, Username, Name FROM User WHERE Username = '<proposed>' OR Email = '<e
 | Operation                                | Tool                                                          | Notes                                                                                                                                                                                                                        |
 | ---------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Discover users / PS / licenses           | `soql_query`                                                  | the discovery phase (multi-user scans)                                                                                                                                                                                       |
-| Read one user fully                      | `user_describe`                                               | `user=` name, username, email or ID — profile, license, role, locale, PS assignments                                                                                                                                         |
+| Read one user's record                   | `user_describe`                                               | `user=` name, username, email or ID — the User record (`ProfileId`, `UserRoleId`, locale settings, `IsActive`) and `IsFrozen`. No profile name, license or permission set assignments                                        |
 | Research a capability's access           | live docs (web) + `ObjectPermissions` query                   | don't trust memory for access models                                                                                                                                                                                         |
 | Create user                              | `user_create`                                                 | **prefer `template=` (clone)**                                                                                                                                                                                               |
 | Assign / remove permission set           | `permission_set_assignments`                                  | `add` / `remove`                                                                                                                                                                                                             |

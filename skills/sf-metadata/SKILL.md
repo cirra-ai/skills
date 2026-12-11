@@ -3,7 +3,7 @@ name: sf-metadata
 plugin: cirra-ai-sf
 argument-hint: '[create|update|delete|clone|describe] {ObjectName|FieldName|type} ...'
 metadata:
-  version: 2.4.5
+  version: 2.4.6
 description: >
   Salesforce metadata operations expert. Use when creating custom objects, fields, validation
   rules, record types, permission sets, or querying org metadata structures via the Cirra AI
@@ -257,7 +257,7 @@ MATCH_DEFINITION_ERROR: Your organization doesn't have access to the following f
 - Tell the user which field (or object, or permission) is missing, on which profile or permission set, and what the grant would be. Ask, and end your turn.
 - Once they approve, grant exactly that, on the profile or permission set the user named (`sobject_field_update` with `flsUpdates` for a profile; `permission_set_update` for a permission set), then retry the change that failed. Never add access to another permission set, group or profile the connected user holds: everyone who holds it gets the access too.
 - The user's approval in the first step is the only guard: no tool asks for a confirmation, and the server does not refuse the grant. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
-- `sobject_field_create` granting FLS on a field it creates is part of creating that field, which the user asked for. It is not a separate grant.
+- `sobject_field_create` granting FLS on a field it creates is part of creating that field, which the user asked for. It is the one exception to this rule, and it covers only the new field: list in your plan which profiles get read or edit access to it, the connected user's profile included, so the approval of the field covers that access too.
 
 ---
 

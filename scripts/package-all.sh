@@ -47,7 +47,7 @@ echo ""
 
 # Directories to exclude from zips — built as an array to avoid glob expansion
 EXCLUDE_ARGS=()
-for _pat in "*.DS_Store" "*__MACOSX*" "*.pyc" "*__pycache__*" "*.ruff_cache*" "*/tests/*" "*/fixtures/*"; do
+for _pat in "*.DS_Store" "*__MACOSX*" "*.pyc" "*__pycache__*" "*.ruff_cache*" "*/tests/*" "*/fixtures/*" "*/evals/*"; do
   EXCLUDE_ARGS+=(-x "$_pat")
 done
 

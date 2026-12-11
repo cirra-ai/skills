@@ -19,3 +19,6 @@ docs/preview/
 
 # Generated dispatch test bundle
 tests/dispatch-test-bundle.zip
+
+# Plugin eval runs (claude plugin eval writes one folder per run)
+plugins/*/evals/results/
