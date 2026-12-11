@@ -433,10 +433,13 @@ Use the real field API name (`Object.Field`). A profile-owned parent
 profile grants. It is not a permission set you assign.
 
 **What a comparable user is actually assigned (the convention to copy)** — `user_describe`
-does not return assignments, so query them, for one user or several:
+does not return assignments, so query them, for one user or several. A row with
+`PermissionSetGroupId` set is an assignment of that permission set group; the others are
+direct permission set assignments:
 
 ```
-SELECT Assignee.Username, PermissionSet.Name, PermissionSet.Label
+SELECT Assignee.Username, PermissionSet.Name, PermissionSet.Label,
+       PermissionSetGroupId, PermissionSetGroup.DeveloperName
 FROM PermissionSetAssignment
 WHERE Assignee.Username = '<model user>' AND PermissionSet.IsOwnedByProfile = false
 ```
