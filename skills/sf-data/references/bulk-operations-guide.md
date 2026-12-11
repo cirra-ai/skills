@@ -289,9 +289,6 @@ can write files, otherwise `fetch_more` with the cursor).
   access to finish the job: a change to the connected user's access is made
   only when the user asks for it. See "Changes to the connected user's
   own access" in `../../../shared/references/cirra-mcp-tools.md`.
-- `SELF_GRANT_NOT_CONFIRMED`: the server refused a change to the connected
-  user's own access. Show the user what the refusal lists and ask. Retry with
-  `confirmSelfGrant=true` only after they approve that change.
 - An update by filter that reports a different count than `expectedCount`
   wrote nothing. Preview again and ask again with the new count.
 - Bulk API triggers still fire in chunks of 200 records, so bulkification
