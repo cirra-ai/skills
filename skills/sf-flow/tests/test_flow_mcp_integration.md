@@ -140,6 +140,9 @@ metadata_delete(type="Flow", fullNames=[
     "TEST_Auto_Account_Address_Sync_And_Task"
 ])
 
-# Delete test field
+# Delete test field. The first call deletes nothing: it returns
+# DELETE_NOT_CONFIRMED with what uses the field. Show that to the user and
+# repeat with confirmDelete=true once they approve.
 metadata_delete(type="CustomField", fullNames=["Lead.TEST_Priority__c"])
+metadata_delete(type="CustomField", fullNames=["Lead.TEST_Priority__c"], confirmDelete=true)
 ```

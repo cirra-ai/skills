@@ -3,7 +3,7 @@ name: sf-metadata
 plugin: cirra-ai-sf
 argument-hint: '[create|update|delete|clone|describe] {ObjectName|FieldName|type} ...'
 metadata:
-  version: 2.3.4
+  version: 2.4.0
 description: >
   Salesforce metadata operations expert. Use when creating custom objects, fields, validation
   rules, record types, permission sets, or querying org metadata structures via the Cirra AI
@@ -97,9 +97,12 @@ Modify existing metadata components in an org.
 Remove metadata from an org.
 
 1. **Identify the target** — which metadata component to delete
-2. **Confirm with user** — always confirm before deleting (destructive operation)
-3. **Delete** — use `metadata_delete` with the metadata type and fullName
-4. **Verify** — confirm the metadata was removed
+2. **Check what uses it** (`CustomField` and `CustomObject` only) — call `metadata_delete` without `confirmDelete`. It deletes nothing and returns `DELETE_NOT_CONFIRMED` with the components that use each item: reports, flows, Apex classes and others.
+3. **Confirm with user** — always confirm before deleting (destructive operation). For a field or an object, show what step 2 returned: each component that uses it, and that it will lose the field (a report that groups by the field loses its grouping).
+4. **Delete** — use `metadata_delete` with the metadata type and fullName. For `CustomField` and `CustomObject`, repeat the step 2 call with `confirmDelete=true`, and only after the user approved in step 3.
+5. **Verify** — confirm the metadata was removed
+
+Never set `confirmDelete` on your own, for example to save a call. Set it on the first call only when the user explicitly asked to delete the items whatever uses them. If the `metadata_delete` schema has no `confirmDelete` parameter, the server does not run the step 2 check and the first call deletes: skip step 2, confirm first, and leave the parameter out. Details: [`shared/references/cirra-mcp-tools.md`](../../shared/references/cirra-mcp-tools.md).
 
 ### Describe Object
 
@@ -171,11 +174,12 @@ Several metadata types have a dedicated Cirra tool that does more than the gener
 | Page layout                                                                                                             | `page_layout_clone` or `metadata_create(type="Layout")`                    | `page_layout_update` (JSON Patch, optional rename)   |
 | Permission set                                                                                                          | `metadata_create(type="PermissionSet")`                                    | `permission_set_update` (JSON Patch)                 |
 | ValidationRule, ListView, FlexiPage, QuickAction, CustomTab, CustomApplication, CustomMetadata records, ECA policies, … | `metadata_create`                                                          | `metadata_update` (read → merge → write, or `patch`) |
-| Anything                                                                                                                | —                                                                          | `metadata_delete(type, fullNames)` to remove         |
+| Anything                                                                                                                | —                                                                          | `metadata_delete(type, fullNames)` to remove ⁴       |
 
 ¹ `sobject_create` requires `pluralLabel`, `nameFieldType`, `sharingModel`, and `deploymentStatus`, which CMDT types and Custom Settings do not accept — build those as a `CustomObject` payload through `metadata_create` instead.
 ² `sobject_field_create` grants FLS to the connected user's profile and System Administrator; `metadata_create(type="CustomField")` grants none, leaving the field invisible (see "CRITICAL: Connected-User FLS").
 ³ `record_type_create` handles page-layout assignment (`defaultLayout`, `layoutAssignmentOverrides`) and profile availability (`defaultAvailability`, `availabilityOverrides`) in one call; `metadata_create(type="RecordType")` leaves the record type hidden from every profile.
+⁴ A `CustomField` or `CustomObject` delete deletes nothing until it is repeated with `confirmDelete=true`, after the user sees what uses the item (see Delete Metadata).
 
 Discovery: `metadata_describe` (types the org supports), `metadata_list(type)` (components of a type), `metadata_read(type, fullNames, format="json"|"xml"|"source")` (full payload; reading `CustomObject:Obj` returns its children), `sobject_describe`, `tooling_api_query`.
 
@@ -691,12 +695,12 @@ Parameters:
 
 ### 7. Metadata Discovery and Deletion
 
-| Tool                | Required            | Notes                                                                                                                      |
-| ------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `metadata_describe` | `verbose`           | Lists the metadata types the org supports (`verbose=true` adds directory, suffix, child types)                             |
-| `metadata_list`     | `type`              | Lists components of a type (optionally by folder) — cheapest existence check                                               |
-| `metadata_read`     | `type`, `fullNames` | Full payload; `format="xml"` (retrieve files) or `"source"` (DX source files); reading `CustomObject:Obj` returns children |
-| `metadata_delete`   | `type`, `fullNames` | Destructive — confirm with the user first                                                                                  |
+| Tool                | Required            | Notes                                                                                                                                                             |
+| ------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metadata_describe` | `verbose`           | Lists the metadata types the org supports (`verbose=true` adds directory, suffix, child types)                                                                    |
+| `metadata_list`     | `type`              | Lists components of a type (optionally by folder) — cheapest existence check                                                                                      |
+| `metadata_read`     | `type`, `fullNames` | Full payload; `format="xml"` (retrieve files) or `"source"` (DX source files); reading `CustomObject:Obj` returns children                                        |
+| `metadata_delete`   | `type`, `fullNames` | Destructive — confirm with the user first. `CustomField` / `CustomObject`: `confirmDelete=true` only after the user sees what uses the item (see Delete Metadata) |
 
 ---
 
