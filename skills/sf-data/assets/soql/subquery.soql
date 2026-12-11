@@ -275,7 +275,7 @@ System.debug('Accounts needing outreach: ' + neglectedAccounts.size());
 -- CIRRA AI MCP USAGE
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- Semi-join:
--- soql_query(query="SELECT Id, Name FROM Account WHERE Id IN (SELECT AccountId FROM Opportunity WHERE StageName = 'Closed Won') LIMIT 20") via Cirra AI MCP
+-- soql_query(sObject="Account", fields=["Id", "Name"], whereClause="Id IN (SELECT AccountId FROM Opportunity WHERE StageName = 'Closed Won')", limit=20) via Cirra AI MCP
 --
 -- Anti-join:
--- soql_query(query="SELECT Id, Name FROM Account WHERE Id NOT IN (SELECT AccountId FROM Contact) LIMIT 20") via Cirra AI MCP
+-- soql_query(sObject="Account", fields=["Id", "Name"], whereClause="Id NOT IN (SELECT AccountId FROM Contact)", limit=20) via Cirra AI MCP

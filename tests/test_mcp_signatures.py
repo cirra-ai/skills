@@ -5,6 +5,8 @@ as much as detection. Benign shapes that exist in the skills today are pinned
 below next to the real mistakes the checker must catch.
 """
 
+import json
+import time
 from pathlib import Path
 
 import pytest
@@ -194,6 +196,11 @@ def test_tool_names_in_other_tools_are_ignored(tmp_path):
     assert messages(tmp_path, fenced('bulk_query(sObject="Account", fields=["Id"])')) == []
 
 
+def test_tooling_dml_delete_with_record_is_rejected(tmp_path):
+    out = messages(tmp_path, fenced('tooling_api_dml(operation="delete", sObject="Flow", record={"Id": "301"})'))
+    assert out == ["tooling_api_dml delete: use `recordId=`, not `record=`"]
+
+
 def test_tooling_dml_single_record_passes(tmp_path):
     code = """tooling_api_dml(operation="insert", sObject="ApexClass", record={"Name": "X", "Body": "records = new List<Account>();"})
 tooling_api_dml(operation="delete", sObject="ApexClass", recordId="01p")"""
@@ -231,16 +238,361 @@ def test_operation_text_inside_a_value_passes(tmp_path):
     assert messages(tmp_path, fenced(code)) == []
 
 
+# ── Live catalog checks (against fixture catalogs; no network) ────────────────
+
+# A cut-down catalog in the shape GET /v1/mcp/tools returns.
+CATALOG = [
+    {
+        "name": "soql_query",
+        "declaration": {
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sObject": {"type": "string"},
+                    "fields": {"type": "array"},
+                    "whereClause": {"type": "string"},
+                    "limit": {"type": "number"},
+                    "sf_user": {"type": "string"},
+                },
+                "required": ["sObject", "fields", "whereClause"],
+                "additionalProperties": False,
+            }
+        },
+    },
+    {
+        "name": "sobject_dml",
+        "declaration": {
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "operation": {"type": "string", "enum": ["insert", "update", "delete", "upsert"]},
+                    "sObject": {"type": "string"},
+                    "records": {"type": "array"},
+                    "recordIds": {"type": "array"},
+                },
+                "required": ["operation", "sObject"],
+            }
+        },
+    },
+    {
+        "name": "sobjects_list",
+        "declaration": {
+            "parameters": {
+                "type": "object",
+                "properties": {"customObjectsOnly": {"type": "boolean"}},
+                "required": ["customObjectsOnly"],
+            }
+        },
+    },
+    {
+        "name": "metadata_create",
+        "declaration": {
+            "parameters": {
+                "type": "object",
+                "properties": {"type": {"type": "string"}, "metadata": {"type": "array"}},
+                "required": ["type", "metadata"],
+            }
+        },
+    },
+    {
+        "name": "sobject_create",
+        "declaration": {
+            "parameters": {
+                "type": "object",
+                "properties": {"sObject": {"type": "string"}},
+                "required": ["sObject"],
+                "additionalProperties": True,
+            }
+        },
+    },
+]
+
+
+def catalog(server: str = "develop", other_names=("experience_site_read",)):
+    return checker.Catalog(server, checker.parse_catalog(CATALOG), set(other_names))
+
+
+def live(tmp_path: Path, content: str, name: str = "doc.md", cat=None) -> list[str]:
+    path = tmp_path / name
+    path.write_text(content, encoding="utf-8")
+    return [f.message for f in checker.check_file(path, cat or catalog())]
+
+
+def test_catalog_flags_a_tool_the_server_lacks(tmp_path):
+    out = live(tmp_path, fenced('connect_rest(method="GET", path="/connect/communities")'))
+    assert out == ["[develop] connect_rest: not a tool on the develop server"]
+
+
+def test_catalog_flags_another_servers_tool(tmp_path):
+    out = live(tmp_path, fenced('experience_site_read(operation="list_sites")'), cat=catalog("prod"))
+    assert out == ["[prod] experience_site_read: not a tool on the prod server"]
+
+
+def test_catalog_flags_a_prefixed_call(tmp_path):
+    out = live(tmp_path, fenced('mcp__cirra-ai__connect_rest(method="GET")'))
+    assert out == ["[develop] connect_rest: not a tool on the develop server"]
+
+
+@pytest.mark.parametrize("prefix", ["mcp__cirra-ai__", "mcp__Cirra_AI__", "mcp__Cirra_AI_Dev__"])
+def test_catalog_flags_an_unknown_tool_behind_a_cirra_prefix(tmp_path, prefix):
+    # A misspelled name is in no catalog, but the prefix says it is a Cirra AI tool.
+    out = live(tmp_path, fenced(f'{prefix}metadata_creat(type="Flow")'))
+    assert out == ["[develop] metadata_creat: not a tool on the develop server"]
+    assert live(tmp_path, f"Call `{prefix}metadata_creat` first.") == [
+        "[develop] metadata_creat: not a tool on the develop server"
+    ]
+
+
+def test_unknown_names_without_a_cirra_prefix_are_not_tool_calls(tmp_path):
+    # Another server's tool, or any other function, is not ours to check.
+    assert live(tmp_path, fenced('mcp__github__create_issue(title="x")\nprint(len(rows))')) == []
+    assert live(tmp_path, "Run `mcp__github__create_issue` for that.") == []
+
+
+def test_static_rules_see_a_prefixed_call(tmp_path):
+    code = fenced('mcp__cirra-ai__soql_query(query="SELECT Id FROM Account")')
+    expected = ["soql_query: no `query=` parameter; use sObject/fields/whereClause"]
+    assert messages(tmp_path, code) == expected
+    assert live(tmp_path, code) == expected
+
+
+def test_catalog_keeps_params_the_static_rules_did_not_see(tmp_path):
+    # The catalog pass leaves a parameter to the static rules only for a call they matched.
+    path = tmp_path / "doc.md"
+    code = 'soql_query(query="SELECT Id FROM Account")'
+    out = [
+        f.message
+        for f in checker._check_catalog_region(path, [code], 1, code, False, catalog(), static_parens=set())
+    ]
+    assert out == [
+        "[develop] soql_query: no `query=` parameter",
+        "[develop] soql_query: missing required `sObject=`",
+        "[develop] soql_query: missing required `fields=`",
+        "[develop] soql_query: missing required `whereClause=`",
+    ]
+
+
+def test_catalog_flags_an_inline_mention_of_a_missing_tool(tmp_path):
+    assert live(tmp_path, "Use `connect_rest` for that.") == [
+        "[develop] connect_rest: not a tool on the develop server"
+    ]
+    assert live(tmp_path, "Use `connect_rest()` for that.") == [
+        "[develop] connect_rest: not a tool on the develop server"
+    ]
+    assert live(tmp_path, "Use `soql_query` or `logout` for that.") == []
+
+
+def test_catalog_flags_an_unknown_parameter(tmp_path):
+    out = live(tmp_path, fenced('soql_query(sObject="Account", fields=["Id"], whereClause="Id != null", bogus=1)'))
+    assert out == ["[develop] soql_query: no `bogus=` parameter"]
+
+
+def test_catalog_allows_extra_parameters_when_the_schema_does(tmp_path):
+    assert live(tmp_path, fenced('sobject_create(sObject="Invoice__c", label="Invoice")')) == []
+
+
+def test_catalog_flags_a_missing_required_parameter(tmp_path):
+    assert live(tmp_path, fenced("sobjects_list()")) == ["[develop] sobjects_list: missing required `customObjectsOnly=`"]
+    assert live(tmp_path, fenced('metadata_create(type="Flow")')) == [
+        "[develop] metadata_create: missing required `metadata=`"
+    ]
+
+
+def test_catalog_skips_required_for_inline_shorthand_and_sketches(tmp_path):
+    assert live(tmp_path, "List them with `sobjects_list()` or `metadata_create(type, metadata)`.") == []
+    assert live(tmp_path, fenced('metadata_create(type="Flow", ...)')) == []
+    assert live(tmp_path, fenced('metadata_create(type="Flow", **)')) == []
+
+
+def test_ellipsis_inside_a_quoted_value_is_not_a_sketch(tmp_path):
+    # "<targetConfigs>...</targetConfigs>" is a value, not an omitted argument.
+    present = fenced(
+        'metadata_create(type="<targetConfigs>...</targetConfigs>", metadata=[{"fullName": "X"}])'
+    )
+    assert live(tmp_path, present) == []
+    missing = fenced('metadata_create(type="<targetConfigs>...</targetConfigs>")')
+    assert live(tmp_path, missing) == ["[develop] metadata_create: missing required `metadata=`"]
+    # ** inside a quoted value does not hide a missing required parameter either.
+    starred = fenced('metadata_create(type="a**b")')
+    assert live(tmp_path, starred) == ["[develop] metadata_create: missing required `metadata=`"]
+
+
+def test_catalog_does_not_read_a_name_and_a_parenthesis_as_a_call(tmp_path):
+    assert live(tmp_path, fenced("Retrieve flows via metadata_create (Cirra AI MCP Server)")) == []
+
+
+def test_catalog_flags_a_literal_outside_the_enum(tmp_path):
+    out = live(tmp_path, fenced('sobject_dml(operation="merge", sObject="Account", records=[{"Id": "001"}])'))
+    assert out == ['[develop] sobject_dml: `operation="merge"` is not one of `insert`, `update`, `delete`, `upsert`']
+
+
+def test_catalog_skips_placeholders_and_choice_lists(tmp_path):
+    assert live(tmp_path, fenced('sobject_dml(operation="[operation]", sObject="Account")')) == []
+    assert live(tmp_path, fenced('sobject_dml(operation="<op>", sObject="Account")')) == []
+    assert live(tmp_path, "`sobject_dml(operation=\"insert\"|\"update\", sObject=\"Account\")`") == []
+
+
+def test_literal_regex_does_not_backtrack_exponentially():
+    # An unterminated string of escapes used to take seconds (CodeQL py/redos).
+    start = time.perf_counter()
+    assert checker.LITERAL_RE.match('"' + "\\a" * 5000) is None
+    assert time.perf_counter() - start < 1
+    assert checker.LITERAL_RE.match('"a\\"b"').group(2) == 'a\\"b'
+    assert checker.LITERAL_RE.match("'insert'").group(2) == "insert"
+    assert checker.LITERAL_RE.match('"json"|"xml"') is None
+
+
+def test_catalog_does_not_repeat_static_findings(tmp_path):
+    out = live(tmp_path, fenced('soql_query(query="SELECT Id FROM Account")'))
+    assert out == ["soql_query: no `query=` parameter; use sObject/fields/whereClause"]
+    out = live(tmp_path, fenced('sobject_dml(operation="create", sObject="Account", records=[])'))
+    assert out == ["sobject_dml: operation is `insert`, not `create`"]
+
+
+def test_catalog_flags_org_alias_on_tools_the_static_rules_skip(tmp_path):
+    out = live(tmp_path, fenced('metadata_create(type="Flow", metadata=[{"fullName": "X"}], orgAlias="prod")'))
+    assert out == ["[develop] metadata_create: no `orgAlias=` parameter"]
+
+
+def test_catalog_allows_local_tools(tmp_path):
+    assert live(tmp_path, fenced("logout()")) == []
+
+
+def test_catalog_honors_the_allow_marker(tmp_path):
+    content = "<!-- mcp-signatures: allow -->\n" + fenced('connect_rest(method="GET")')
+    assert live(tmp_path, content) == []
+
+
+def messages_for(tmp_path: Path, name: str, content: str) -> list[str]:
+    path = tmp_path / name
+    path.write_text(content, encoding="utf-8")
+    return [f.message for f in checker.check_file(path)]
+
+
+def test_apex_and_soql_templates_are_scanned_whole(tmp_path):
+    apex = '/*\nsobject_dml(operation="delete", sObject="Account", records=[...])\n*/\n'
+    assert messages_for(tmp_path, "cleanup.apex", apex) == ["sobject_dml delete: use `recordIds=`, not `records=`"]
+    soql = '-- soql_query(query="SELECT Id FROM Account")\n'
+    assert messages_for(tmp_path, "q.soql", soql) == ["soql_query: no `query=` parameter; use sObject/fields/whereClause"]
+
+
+def test_shared_reference_copies_are_recognized():
+    assert checker.is_shared_copy(REPO_ROOT / "skills" / "sf-data" / "references" / "cirra-mcp-tools.md")
+    assert not checker.is_shared_copy(REPO_ROOT / "skills" / "sf-data" / "references" / "bulk-operations-guide.md")
+    assert not checker.is_shared_copy(REPO_ROOT / "shared" / "references" / "cirra-mcp-tools.md")
+
+
+# ── Catalog loading and the command line ──────────────────────────────────────
+
+
+def write_catalogs(directory: Path, servers=("develop", "prod")) -> Path:
+    for server in servers:
+        (directory / f"{server}.json").write_text(json.dumps(CATALOG), encoding="utf-8")
+    return directory
+
+
+def no_network(monkeypatch):
+    def refuse(url):
+        raise OSError(f"network disabled in tests: {url}")
+
+    monkeypatch.setattr(checker, "_fetch", refuse)
+
+
+def test_load_catalog_reads_the_cache_without_fetching(tmp_path, monkeypatch):
+    no_network(monkeypatch)
+    write_catalogs(tmp_path)
+    assert set(checker.load_catalog("develop", tmp_path)) == {t["name"] for t in CATALOG}
+
+
+def test_failed_fetch_is_remembered(tmp_path, monkeypatch):
+    calls = []
+
+    def refuse(url):
+        calls.append(url)
+        raise OSError("offline")
+
+    monkeypatch.setattr(checker, "_fetch", refuse)
+    for _ in range(2):
+        with pytest.raises(checker.CatalogError):
+            checker.load_catalog("develop", tmp_path)
+    assert calls == [checker.CATALOG_URLS["develop"]]
+    assert (tmp_path / "develop.unavailable").is_file()
+
+
+def test_fetched_catalog_is_saved(tmp_path, monkeypatch):
+    monkeypatch.setattr(checker, "_fetch", lambda url: CATALOG)
+    checker.load_catalog("prod", tmp_path)
+    assert json.loads((tmp_path / "prod.json").read_text(encoding="utf-8")) == CATALOG
+
+
+@pytest.mark.parametrize("bad", [[], {}, [{"declaration": {}}], "tools"])
+def test_malformed_catalog_is_rejected(bad):
+    with pytest.raises(checker.CatalogError):
+        checker.parse_catalog(bad)
+
+
+def test_an_unreachable_other_catalog_fails_closed(tmp_path, monkeypatch):
+    # Without develop's names, a develop-only tool would pass the prod check unseen.
+    no_network(monkeypatch)
+    write_catalogs(tmp_path, servers=("prod",))
+    with pytest.raises(checker.CatalogError, match="needed to recognize develop-only tools"):
+        checker.build_catalog("prod", tmp_path)
+    cat, warnings = checker.build_catalog("prod", tmp_path, require_all=False)
+    assert cat.server == "prod"
+    assert len(warnings) == 1 and warnings[0].startswith("warning: ")
+
+
+def test_main_needs_both_catalogs_unless_offline_ok(tmp_path, monkeypatch, capsys):
+    no_network(monkeypatch)
+    cats = write_catalogs(tmp_path, servers=("prod",))
+    doc = tmp_path / "docs" / "doc.md"
+    doc.parent.mkdir()
+    doc.write_text(fenced('experience_site_read(operation="list_sites")'), encoding="utf-8")
+    assert checker.main([str(doc.parent), "--server", "prod", "--catalog-dir", str(cats)]) == 2
+    assert "needed to recognize develop-only tools" in capsys.readouterr().err
+    assert checker.main([str(doc.parent), "--server", "prod", "--catalog-dir", str(cats), "--offline-ok"]) == 0
+    assert "only prod's tool names are recognized" in capsys.readouterr().err
+
+
+def test_main_exit_codes(tmp_path, monkeypatch, capsys):
+    no_network(monkeypatch)
+    cats = tmp_path / "cats"
+    cats.mkdir()
+    write_catalogs(cats)
+    bad = tmp_path / "docs" / "bad.md"
+    bad.parent.mkdir()
+    bad.write_text(fenced('connect_rest(method="GET")'), encoding="utf-8")
+    good = tmp_path / "good" / "good.md"
+    good.parent.mkdir()
+    good.write_text(fenced('soql_query(sObject="Account", fields=["Id"], whereClause="Id != null")'), encoding="utf-8")
+
+    assert checker.main([str(good.parent), "--server", "develop", "--catalog-dir", str(cats)]) == 0
+    assert checker.main([str(bad.parent), "--server", "develop", "--catalog-dir", str(cats)]) == 1
+    assert checker.main([str(bad.parent)]) == 0  # static checks only: connect_rest is not one of theirs
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert checker.main([str(good.parent), "--server", "develop", "--catalog-dir", str(empty)]) == 2
+    assert checker.main([str(good.parent), "--server", "develop", "--catalog-dir", str(empty), "--offline-ok"]) == 0
+
+    capsys.readouterr()
+    assert checker.main(["--server", "prod", "--catalog-dir", str(cats), "--fetch-only"]) == 0
+    assert "prod tool catalog: 5 tools" in capsys.readouterr().out
+
+
 # ── The repo itself must be clean ─────────────────────────────────────────────
 
 
 # tests/integration/ holds the agent-run integration test plans; their calls go to
-# the live server just like a skill's, so they are held to the same schema.
-@pytest.mark.parametrize("tree", ["skills", "tests/integration"])
+# the live server just like a skill's, so they are held to the same schema. The
+# shared references are copied into every skill, so their originals are checked.
+@pytest.mark.parametrize("tree", ["skills", "tests/integration", "shared/references"])
 def test_tree_is_clean(tree):
     found = []
-    for md in sorted((REPO_ROOT / tree).rglob("*.md")):
-        if "__pycache__" in md.parts:
+    for path in sorted((REPO_ROOT / tree).rglob("*")):
+        if path.suffix not in checker.SCANNED_SUFFIXES or "__pycache__" in path.parts:
             continue
-        found.extend(str(f) for f in checker.check_file(md))
+        if checker.is_shared_copy(path):
+            continue
+        found.extend(str(f) for f in checker.check_file(path))
     assert not found, "\n".join(found)

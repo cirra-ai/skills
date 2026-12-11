@@ -215,7 +215,30 @@ Both expect zero results.
 
 ---
 
-## Step 6: Clean Up Audit Output
+## Step 6: Delete the Test External ID Field
+
+Step 1b.18 created `Account.CirraTest_Ext_Id__c`. A field delete without
+`confirmDelete` deletes nothing and lists what uses the field, so make the
+call twice: this cleanup script is the approval to delete it whatever uses it.
+
+```
+metadata_delete(type="CustomField", fullNames=["Account.CirraTest_Ext_Id__c"])
+# -> DELETE_NOT_CONFIRMED, listing what uses the field (expect nothing outside CirraTest_ artifacts)
+metadata_delete(type="CustomField", fullNames=["Account.CirraTest_Ext_Id__c"], confirmDelete=true)
+```
+
+Skip this step if `sobject_describe(sObject="Account")` does not list the field
+(1b was skipped, or the field is already gone).
+
+| Check                      | Expected                               | Result |
+| -------------------------- | -------------------------------------- | ------ |
+| First call deletes nothing | `DELETE_NOT_CONFIRMED` with usage list |        |
+| Second call deletes field  | Success                                |        |
+| Field gone                 | Not in `sobject_describe` result       |        |
+
+---
+
+## Step 7: Clean Up Audit Output
 
 ```bash
 rm -rf ./audit_output/
@@ -227,7 +250,7 @@ rm -rf ./audit_output/
 
 ---
 
-## Step 7: Final Verification
+## Step 8: Final Verification
 
 Run a comprehensive check that nothing CirraTest\_\* remains.
 
@@ -243,6 +266,7 @@ tooling_api_query(sObject="ApexClass", fields=["Id", "Name"], whereClause="Name 
 tooling_api_query(sObject="ApexTrigger", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%'")
 metadata_list(type="Flow")  -- filter for CirraTest_
 tooling_api_query(sObject="LightningComponentBundle", fields=["Id", "DeveloperName"], whereClause="DeveloperName LIKE 'cirraTest%'")
+tooling_api_query(sObject="CustomField", fields=["Id", "DeveloperName"], whereClause="DeveloperName = 'CirraTest_Ext_Id' AND EntityDefinition.QualifiedApiName = 'Account'")
 ```
 
 | Object      | Expected Count | Actual Count | Clean? |
@@ -258,6 +282,7 @@ tooling_api_query(sObject="LightningComponentBundle", fields=["Id", "DeveloperNa
 | ApexTrigger | 0              |              |        |
 | Flow        | 0              |              |        |
 | LWC         | 0              |              |        |
+| CustomField | 0              |              |        |
 
 ---
 
@@ -269,5 +294,6 @@ tooling_api_query(sObject="LightningComponentBundle", fields=["Id", "DeveloperNa
 | Apex classes + triggers | ~11                                                           |
 | Flows                   | 6                                                             |
 | LWC components          | 5                                                             |
+| Custom fields           | 1 (`Account.CirraTest_Ext_Id__c`)                             |
 | Audit output files      | 3 reports + intermediates                                     |
 | **Total artifacts**     | **~425+**                                                     |

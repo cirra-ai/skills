@@ -3,6 +3,7 @@ name: Publish All
 # Cut a release of the whole plugin without bumping any individual skill.
 #
 # What it does:
+#   0. Checks every MCP tool call in skills/ against the prod server's tool catalog
 #   1. Resolves the new version (from input, or by bumping the patch of plugin.json)
 #   2. Updates plugin.json and marketplace.json (metadata + cirra-ai-sf entry)
 #   3. Commits and pushes to main
@@ -38,6 +39,13 @@ jobs:
         with:
           ref: main
           token: ${{ secrets.WORKFLOW_PAT_PUBLIC }}
+
+      # Published skills run against the production server, so every MCP call
+      # they show must exist there. CI checks pull requests against develop; a
+      # skill that needs a develop-only tool or parameter blocks publishing
+      # until prod has it. Runs before anything is bumped or pushed.
+      - name: Check MCP tool calls against the prod server
+        run: python3 scripts/check_mcp_signatures.py skills shared/references --server prod
 
       - name: Resolve and apply new version
         id: version
