@@ -3,7 +3,7 @@ name: sf-lwc
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {ComponentName} ...'
 metadata:
-  version: 2.0.6
+  version: 2.0.7
 description: >
   Lightning Web Components development with PICKLES architecture methodology, component
   scaffolding, wire service patterns, event handling, Apex integration, GraphQL support,
@@ -51,7 +51,7 @@ SKILL.md are summaries; the full patterns live in these files.
 
 | File                                                                                     | Read when                                                                                                                                                |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [../../shared/references/cirra-mcp-tools.md](../../shared/references/cirra-mcp-tools.md) | Before any MCP call — authoritative tool signatures (`metadata_read` formats, `tooling_api_query`, `connect_rest` limits)                                |
+| [../../shared/references/cirra-mcp-tools.md](../../shared/references/cirra-mcp-tools.md) | Before any MCP call — authoritative tool signatures (`metadata_read` formats, `tooling_api_query`, what is not reachable)                                |
 | [references/execution-modes.md](references/execution-modes.md)                           | Detecting the execution mode and what local tooling is available                                                                                         |
 | [references/mcp-pagination.md](references/mcp-pagination.md)                             | An MCP response is truncated or paginated (`fetch_more`)                                                                                                 |
 | [references/component-patterns.md](references/component-patterns.md)                     | Writing Wire, imperative Apex, GraphQL, Modal, Navigation or TypeScript code                                                                             |
@@ -613,7 +613,7 @@ The **PICKLES Framework** provides a structured approach to designing robust Lig
 | Real-time updates   | Platform Events / Streaming API                        |
 | External data       | Named Credentials + Apex callout                       |
 
-> **GraphQL field validation**: `connect_rest` cannot reach `/graphql` (only `/connect/` resources), so GraphQL schema introspection is not available through Cirra. Validate every object, field and relationship name used in a GraphQL query with `sobject_describe` before deploying.
+> **GraphQL field validation**: no Cirra AI tool reaches the GraphQL API, so GraphQL schema introspection is not available through Cirra. Validate every object, field and relationship name used in a GraphQL query with `sobject_describe` before deploying.
 
 ### Communication Patterns
 
