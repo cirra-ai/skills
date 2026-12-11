@@ -142,7 +142,9 @@ metadata_delete(type="Flow", fullNames=[
 
 # Delete test field. The first call deletes nothing: it returns
 # DELETE_NOT_CONFIRMED with what uses the field. Show that to the user and
-# repeat with confirmDelete=true once they approve.
+# repeat with confirmDelete=true once they approve. If the metadata_delete
+# schema has no confirmDelete, the first call deletes the field (the user
+# approved the cleanup above): skip the second call.
 metadata_delete(type="CustomField", fullNames=["Lead.TEST_Priority__c"])
 metadata_delete(type="CustomField", fullNames=["Lead.TEST_Priority__c"], confirmDelete=true)
 ```
