@@ -81,18 +81,33 @@ def _code_regions(text: str) -> list[tuple[int, str]]:
 
 
 def _extract_call(code: str, start: int) -> tuple[str, int] | None:
-    """Given index of the opening paren, return (argument text, end index)."""
+    """Given index of the opening paren, return (argument text, end index).
+
+    Parentheses inside quoted strings do not count: an Apex ``Body`` such as
+    ``"String t = '(';"`` must not unbalance the call, or the call would be
+    skipped and its arguments never checked.
+    """
     depth = 0
-    i = start
-    while i < len(code):
+    quote: str | None = None
+    escaped = False
+    for i in range(start, len(code)):
         ch = code[i]
-        if ch == "(":
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in "\"'":
+            quote = ch
+        elif ch == "(":
             depth += 1
         elif ch == ")":
             depth -= 1
             if depth == 0:
                 return code[start + 1 : i], i
-        i += 1
     return None
 
 

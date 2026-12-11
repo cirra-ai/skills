@@ -79,6 +79,20 @@ def test_tooling_dml_delete_with_records(tmp_path):
     assert any("tooling_api_dml" in m and "`records=`" in m for m in out)
 
 
+def test_paren_inside_string_does_not_hide_the_call(tmp_path):
+    # An unmatched "(" in an Apex Body used to unbalance extraction, so the call
+    # was skipped and its bad `records=` never reported.
+    code = """tooling_api_dml(operation="insert", sObject="ApexClass", records=[{"Body": "public class X { String token = '('; }"}])"""
+    out = messages(tmp_path, fenced(code))
+    assert any("tooling_api_dml" in m and "`records=`" in m for m in out)
+
+
+def test_paren_inside_where_clause_does_not_hide_the_call(tmp_path):
+    code = """soql_query(sObject="Case", fields=["Id"], whereClause="Subject LIKE '%:)%'", query="x")"""
+    out = messages(tmp_path, fenced(code))
+    assert any("no `query=`" in m for m in out)
+
+
 def test_tooling_dml_with_record_ids(tmp_path):
     out = messages(tmp_path, fenced('tooling_api_dml(operation="delete", sObject="ApexClass", recordIds=["01p"])'))
     assert any("tooling_api_dml" in m and "`recordIds=`" in m for m in out)
