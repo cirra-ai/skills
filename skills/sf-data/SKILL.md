@@ -112,7 +112,7 @@ Load, mass-update, delete, or export more than 200 records with Bulk API 2.0 (`b
 
 1. **Describe** — `sobject_describe` to confirm field API names, required fields and picklist values (CSV headers must be API names)
 2. **Confirm** — state object, operation, record count (or "CSV upload") and get explicit approval; for `hardDelete` restate that rows bypass the Recycle Bin
-3. **Execute** — `bulk_dml` / `bulk_query`. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting, or cancel it with `job_abort` (`kind` `bulk_ingest` for `bulk_dml`, `bulk_query` for `bulk_query`)
+3. **Execute** — `bulk_dml` / `bulk_query`. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting, or cancel it with `job_abort` (`kind` `bulk_dml` for `bulk_dml`, `bulk_query` for `bulk_query`)
 4. **Report** — job id, succeeded / failed / unprocessed counts, and the failed rows with their errors; for exports follow `references/mcp-pagination.md`
 5. **Verify** — an aggregate `soql_query` (`COUNT(Id)`) against the expected count
 
@@ -653,7 +653,7 @@ Parameters:
 ```
 
 The tool waits up to **90 seconds**. If the job is still running it returns a `jobId`; call
-`bulk_dml(jobId="...")` to keep waiting or `job_abort(kind="bulk_ingest", jobId="...")` to cancel.
+`bulk_dml(jobId="...")` to keep waiting or `job_abort(kind="bulk_dml", jobId="...")` to cancel.
 `hardDelete` skips the Recycle Bin, needs the **Bulk API Hard Delete** permission, and always
 needs explicit approval.
 
@@ -800,7 +800,7 @@ Both bulk tools wait up to **90 s**. A still-running job comes back as a `jobId`
 
 ```
 bulk_dml(jobId="7508b00000ABCDEAA4")                       # wait again
-job_abort(kind="bulk_ingest", jobId="7508b00000ABCDEAA4")  # cancel a bulk_dml job
+job_abort(kind="bulk_dml", jobId="7508b00000ABCDEAA4")     # cancel a bulk_dml job
 job_abort(kind="bulk_query", jobId="7508b00000ABCDEAA5")   # cancel a bulk_query job
 ```
 

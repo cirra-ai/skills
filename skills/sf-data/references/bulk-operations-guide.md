@@ -118,12 +118,13 @@ columns when upserting by external ID on the parent.
 
 ```
 bulk_dml(jobId="7508b00000ABCDEAA4")                         # wait again for the same job
-job_abort(kind="bulk_ingest", jobId="7508b00000ABCDEAA4")    # cancel it
+job_abort(kind="bulk_dml", jobId="7508b00000ABCDEAA4")       # cancel it
 ```
 
 When `jobId` is set, `records`/`operation`/`sObject` are ignored.
 
-`job_abort` needs the `kind`: `bulk_ingest` for every `jobId` from `bulk_dml`
+`job_abort` needs the `kind`, the name of the tool that returned the `jobId`:
+`bulk_dml` for every `jobId` from `bulk_dml`
 (a Salesforce job id, a CSV upload handle `bih_…` or an update job `buw_…`),
 `bulk_query` for every `jobId` from `bulk_query`. Abort only a job the user
 asked to stop: records Salesforce already processed stay changed.

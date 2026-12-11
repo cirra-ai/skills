@@ -124,14 +124,14 @@ For more than ~200 records use `bulk_dml`.
 
 ### `job_abort` — cancel a running bulk job
 
-| Parameter | Required | Notes                                                                                                                                       |
-| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`    | yes      | `bulk_query` for a `jobId` from `bulk_query`; `bulk_ingest` for a `jobId` from `bulk_dml`. Job ids do not show the kind, so always pass it  |
-| `jobId`   | yes      | The `jobId` the bulk tool returned: a Salesforce job id, or for `bulk_ingest` also a CSV upload handle (`bih_…`) or an update job (`buw_…`) |
+| Parameter | Required | Notes                                                                                                                                    |
+| --------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`    | yes      | The name of the tool that returned the `jobId`: `bulk_query` or `bulk_dml`. Job ids do not show the kind, so always pass it              |
+| `jobId`   | yes      | The `jobId` the bulk tool returned: a Salesforce job id, or for `bulk_dml` also a CSV upload handle (`bih_…`) or an update job (`buw_…`) |
 
 ```
 job_abort(kind="bulk_query", jobId="7508b00000ABCDEAA5")
-job_abort(kind="bulk_ingest", jobId="7508b00000ABCDEAA4")
+job_abort(kind="bulk_dml", jobId="7508b00000ABCDEAA4")
 ```
 
 Abort only a job the user asked to stop. Aborting a query job discards its
