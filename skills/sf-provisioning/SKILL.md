@@ -354,8 +354,9 @@ want the access, continue with Grant Capability.
    profile/locale.
 6. **Replicate permission sets** — cloning a user does **not** copy permission set assignments, so
    assign each one the model user has with `permission_set_assignments` (operation `add`).
-7. **Verify** with a `PermissionSetAssignment` query for the new username that every expected
-   assignment took.
+7. **Verify** with `user_describe(user="<new username>")` (`ProfileId`, alias, locale) and
+   a `PermissionSetAssignment` query for the new username that every expected assignment
+   took. `user_describe` does not return assignments.
 8. **Report**: a compact table of the final setup and a `link_build` to the user setup record.
 
 ---
