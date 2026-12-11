@@ -20,6 +20,9 @@ set -euo pipefail
 # Usage:
 #   scripts/sync-plugin-skills.sh           # sync all plugins
 #   scripts/sync-plugin-skills.sh --check   # check if in sync (for CI)
+#
+# A plugin skill directory with no matching source under skills/ is an orphan:
+# the sync removes it, and --check reports it.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -119,6 +122,7 @@ read_plugin_key() {
 }
 
 SYNCED=0
+REMOVED=0
 STALE=0
 
 # Plugin copies are Claude-only: exclude Codex/OpenAI UI metadata and shared
@@ -193,6 +197,36 @@ for plugin_json in "$REPO_ROOT"/plugins/*/.claude-plugin/plugin.json; do
       SYNCED=$((SYNCED + 1))
     fi
   done
+
+  # Remove plugin copies whose source skill is gone. Without this, a skill
+  # deleted from skills/ keeps shipping in the plugin. If no source skill
+  # matched this plugin at all, something is wrong with the matching (for
+  # example the frontmatter), so leave the mirror alone rather than empty it.
+  if [[ ${#skill_dirs[@]} -eq 0 ]]; then
+    echo "  WARNING: no skills matched plugin $plugin_name; not checking it for orphans" >&2
+    continue
+  fi
+  for mirrored in "$skills_dest"/*/; do
+    [[ -d "$mirrored" ]] || continue
+    mirrored_name="$(basename "$mirrored")"
+    keep=0
+    for skill_dir in "${skill_dirs[@]}"; do
+      if [[ "$(basename "$skill_dir")" == "$mirrored_name" ]]; then
+        keep=1
+        break
+      fi
+    done
+    [[ $keep -eq 1 ]] && continue
+
+    if [[ $CHECK_ONLY -eq 1 ]]; then
+      echo "  ORPHAN: $plugin_name/skills/$mirrored_name (no skills/$mirrored_name)"
+      STALE=$((STALE + 1))
+    else
+      rm -rf "$mirrored"
+      echo "  Removed: $plugin_name/skills/$mirrored_name (no skills/$mirrored_name)"
+      REMOVED=$((REMOVED + 1))
+    fi
+  done
 done
 
 if [[ $CHECK_ONLY -eq 1 ]]; then
@@ -205,9 +239,12 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
     echo "All plugin skills, shared assets, and shared references are in sync."
   fi
 else
+  if [[ $REMOVED -gt 0 ]]; then
+    echo "  Removed $REMOVED orphaned skill(s) from plugin(s)."
+  fi
   if [[ $SYNCED -gt 0 ]]; then
     echo "  Synced $SYNCED skill(s) into plugin(s)."
-  else
+  elif [[ $REMOVED -eq 0 ]]; then
     echo "All plugin skills already in sync."
   fi
 fi

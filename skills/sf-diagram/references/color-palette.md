@@ -213,7 +213,7 @@ Use `style` declarations with 200-level fills and dark strokes:
 flowchart TB
     A["🤖 sf-ai-agentforce"]
     B["⚡ sf-apex"]
-    C["🔗 sf-connect-rest"]
+    C["🌐 sf-experience-cloud"]
 
     A --> B
     A --> C
@@ -278,7 +278,7 @@ flowchart TB
 
     subgraph integration["🔌 INTEGRATION & SECURITY"]
         connectedapps["🔐 sf-connected-apps"]
-        connectrest["🔗 sf-connect-rest"]
+        experience["🌐 sf-experience-cloud"]
     end
 
     subgraph development["💻 DEVELOPMENT"]
@@ -297,8 +297,8 @@ flowchart TB
 
     %% Relationships
     agentforce -->|"flow actions"| flow
-    agentforce -->|"API actions"| connectrest
-    connectrest -->|"OAuth apps"| connectedapps
+    agentforce -->|"deployed to"| experience
+    experience -->|"SSO"| connectedapps
     apex -->|"schema"| metadata
     flow -->|"schema"| metadata
     apex -->|"scored by"| audit
@@ -306,7 +306,7 @@ flowchart TB
     %% Node Styling - 200-level fills
     style agentforce fill:#fbcfe8,stroke:#be185d,color:#1f2937
     style connectedapps fill:#fed7aa,stroke:#c2410c,color:#1f2937
-    style connectrest fill:#99f6e4,stroke:#0f766e,color:#1f2937
+    style experience fill:#99f6e4,stroke:#0f766e,color:#1f2937
     style apex fill:#ddd6fe,stroke:#6d28d9,color:#1f2937
     style flow fill:#c7d2fe,stroke:#4338ca,color:#1f2937
     style metadata fill:#a5f3fc,stroke:#0e7490,color:#1f2937
