@@ -21,8 +21,9 @@ set -euo pipefail
 #   scripts/sync-plugin-skills.sh           # sync all plugins
 #   scripts/sync-plugin-skills.sh --check   # check if in sync (for CI)
 #
-# A plugin skill directory with no matching source under skills/ is an orphan:
-# the sync removes it, and --check reports it.
+# A plugin skill directory whose skills/<name> source is gone is an orphan: the
+# sync removes it, and --check reports it. One whose source exists but selects
+# another plugin (or none) is reported as a MISMATCH and never removed.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -113,12 +114,22 @@ fi
 
 # ── Sync skills into plugins ─────────────────────────────────────────────────
 # Helper: read the `plugin:` key from a SKILL.md frontmatter block.
-# Returns the value or empty string if not found.
+# Returns the value or empty string if not found. The value is normalized the
+# way YAML reads a plain scalar, so `plugin: "cirra-ai-sf"`, `plugin: 'cirra-ai-sf'`,
+# a trailing `# comment` and CRLF line endings all yield `cirra-ai-sf`.
 read_plugin_key() {
-  local skill_md="$1"
+  local skill_md="$1" value
   [[ -f "$skill_md" ]] || return
   # Only look within the YAML frontmatter (between --- delimiters)
-  awk '/^---$/{n++; next} n==1 && /^plugin:/{gsub(/^plugin:[[:space:]]*/, ""); print; exit}' "$skill_md"
+  value="$(awk '/^---[[:space:]]*$/{n++; next} n==1 && /^plugin:/{sub(/^plugin:/, ""); print; exit}' "$skill_md")"
+  value="${value//$'\r'/}"
+  value="${value%%[[:space:]]#*}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
+    value="${BASH_REMATCH[1]}"
+  fi
+  printf '%s\n' "$value"
 }
 
 SYNCED=0
@@ -199,9 +210,12 @@ for plugin_json in "$REPO_ROOT"/plugins/*/.claude-plugin/plugin.json; do
   done
 
   # Remove plugin copies whose source skill is gone. Without this, a skill
-  # deleted from skills/ keeps shipping in the plugin. If no source skill
-  # matched this plugin at all, something is wrong with the matching (for
-  # example the frontmatter), so leave the mirror alone rather than empty it.
+  # deleted from skills/ keeps shipping in the plugin. Only a copy whose
+  # skills/<name> directory no longer exists is removed: a source that exists
+  # but did not match this plugin may be a frontmatter problem rather than an
+  # intentional move, so it is reported and left for a person. If no source
+  # skill matched this plugin at all, the matching itself is broken, so leave
+  # the mirror alone rather than empty it.
   if [[ ${#skill_dirs[@]} -eq 0 ]]; then
     echo "  WARNING: no skills matched plugin $plugin_name; not checking it for orphans" >&2
     continue
@@ -217,6 +231,12 @@ for plugin_json in "$REPO_ROOT"/plugins/*/.claude-plugin/plugin.json; do
       fi
     done
     [[ $keep -eq 1 ]] && continue
+
+    if [[ -d "$REPO_ROOT/skills/$mirrored_name" ]]; then
+      echo "  MISMATCH: $plugin_name/skills/$mirrored_name (skills/$mirrored_name exists but its plugin: key does not select $plugin_name; fix the key or remove the copy by hand)"
+      STALE=$((STALE + 1))
+      continue
+    fi
 
     if [[ $CHECK_ONLY -eq 1 ]]; then
       echo "  ORPHAN: $plugin_name/skills/$mirrored_name (no skills/$mirrored_name)"

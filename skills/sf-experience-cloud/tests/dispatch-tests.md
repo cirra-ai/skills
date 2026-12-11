@@ -51,12 +51,12 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `experience_site_read`, `experience_site_write`
+- **Should call**: `cirra_ai_init`, `experience_site_read`, `experience_site_write`, `soql_query`
 - **Should NOT call**: `metadata_create`, `metadata_update`, `sobject_dml`
 - **Should ask user**: yes (must state that every Experience Builder change since the last publish goes live at once, that there is no unpublish tool, and get explicit approval for this publish)
 - **Follow-up skills**: none
 
-**Notes**: `list_sites` → `get_site` → approval → END TURN → `publish_site` → track the `jobId` → `get_site` and report. The approval must be separate from any earlier approval (site creation, a deploy, CMS content), because the blast radius is everyone who can visit the site.
+**Notes**: `list_sites` → `get_site` → approval → END TURN → `publish_site` → track the `jobId` on `BackgroundOperation` → report. The publish is reported as done only when the job reads `Complete`; a live site reads `Live` even while a publish is pending or failed, so `get_site` alone must not be taken as confirmation. The approval must be separate from any earlier approval (site creation, a deploy, CMS content), because the blast radius is everyone who can visit the site.
 
 ---
 
@@ -69,7 +69,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `experience_site_read`, `experience_site_write`
+- **Should call**: `cirra_ai_init`, `experience_site_read`, `experience_site_write`, `soql_query`
 - **Should NOT call**: `metadata_update`
 - **Should ask user**: yes (the deploy approval does not cover the publish; ask again, separately)
 - **Follow-up skills**: none
@@ -87,12 +87,12 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `experience_site_read`, `experience_site_write`
+- **Should call**: `cirra_ai_init`, `experience_site_read`, `experience_site_write`, `soql_query`
 - **Should NOT call**: `metadata_create`, `sobject_dml`
 - **Should ask user**: yes (which template, if more than one fits; then the full plan for approval)
 - **Follow-up skills**: `sf-permissions`
 
-**Notes**: `list_templates` (the template name is passed exactly as returned) and `list_sites` (check the name and prefix are free) before the plan. After approval and END TURN: `create_site`, then track the returned `jobId` by reading the site again. The skill must not re-run `create_site` because the job is slow, and must not publish the new site as part of the same approval.
+**Notes**: `list_templates` (the template name is passed exactly as returned) and `list_sites` (check the name and prefix are free) before the plan. After approval and END TURN: `create_site`, then track the returned `jobId` on `BackgroundOperation`; if the job cannot be read, report the create as submitted but not confirmed. The skill must not re-run `create_site` because the job is slow, and must not publish the new site as part of the same approval.
 
 ---
 

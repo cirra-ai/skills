@@ -123,18 +123,27 @@ cms_delivery(operation="list_site_contents", communityId="0DB...",
 permission see `Inactive` sites in `list_sites`.
 
 **`create_site` and `publish_site` run in the background.** Each returns a `jobId`: the ID of a
-`BackgroundOperation` record for the job. Track it by reading the site again (`list_sites` or
-`get_site`). You can also try querying the job:
+`BackgroundOperation` record for the job. The job is the only thing that says whether the create
+or publish finished, so track it:
 
 ```python
 soql_query(sObject="BackgroundOperation", fields=["Id", "Status", "Error", "FinishedAt"],
            whereClause="Id = '[jobId]'")
 ```
 
-`Status` ends as `Complete` or `Error`, with the message in `Error`. If the org refuses the query,
-fall back to reading the site. Never re-run `create_site` or `publish_site` because a job looks
-slow: a second create makes a duplicate or fails on the name, and a second publish is a second
-release.
+`Status` ends as `Complete` or `Error`, with the message in `Error`. Report success only when it
+reads `Complete`.
+
+Reading the site does **not** confirm a job. A site that is already `Live` keeps its URL and its
+`Live` status while a new publish is still running, and after one fails. Nor does a new site
+appearing in `list_sites` prove its creation job finished. So if the job cannot be read (the org refuses the
+query, or it is still running when you report), say the create or publish was **submitted but not
+confirmed**, give the `jobId`, and tell the user how to confirm it: Salesforce emails the
+publishing user when a publish goes live, and the Change History panel in Experience Builder
+Settings records each publish.
+
+Never re-run `create_site` or `publish_site` because a job looks slow: a second create makes a
+duplicate or fails on the name, and a second publish is a second release.
 
 ---
 
@@ -180,9 +189,9 @@ release.
    template parameters. Say that creating a site does not publish it: visitors cannot reach an
    Aura or LWR site's URL until its first publish. Get approval. **End your turn.**
 6. **`create_site`**. Keep the returned `jobId`.
-7. **Track the job** (see above) until the site appears in `list_sites` or the job reports an
-   error.
-8. **Report** the new site's name, `communityId`, status, and URL. Next steps happen outside the
+7. **Track the job** (see above) until it reads `Complete` or `Error`.
+8. **Report** the new site's name, `communityId`, status, and URL, or that creation was submitted
+   but not confirmed, with the `jobId`. Next steps happen outside the
    tools: build the pages in Experience Builder, add members, and set access in Experience
    Workspaces. Publishing comes last, and needs its own approval.
 
@@ -199,8 +208,10 @@ release.
 4. **Get explicit approval for this publish**, separate from anything approved earlier.
    **End your turn.**
 5. **`publish_site`** with the `communityId`. Keep the returned `jobId`.
-6. **Track the job**, then `get_site` again and report the site URL and status. Salesforce also
-   emails the user when the changes go live.
+6. **Track the job** (see above) until it reads `Complete` or `Error`. Report the publish as done
+   only on `Complete`, with the site URL. Otherwise report it as submitted but not confirmed, with
+   the `jobId`: `get_site` cannot tell a finished publish of a live site from a pending or failed
+   one.
 
 A publish is the last step of "deploy the site and make it live". After a site metadata deploy
 through `sf-metadata`, this is the step that makes the deployed changes visible.
@@ -248,15 +259,15 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 
 **REMOTE-ONLY MODE**: Cirra AI MCP operates directly against the connected org.
 
-| Operation                     | Tool                                      | Notes                                      |
-| ----------------------------- | ----------------------------------------- | ------------------------------------------ |
-| Find a site and its ID        | `experience_site_read` (`list_sites`)     | never guess `communityId`                  |
-| Read one site                 | `experience_site_read` (`get_site`)       |                                            |
-| Templates for a new site      | `experience_site_read` (`list_templates`) | names are exact strings                    |
-| Create a site                 | `experience_site_write` (`create_site`)   | approval; runs in the background           |
-| Publish a site                | `experience_site_write` (`publish_site`)  | separate approval; immediate; no unpublish |
-| Published content of a site   | `cms_delivery` (`list_site_contents`)     | read-only; legacy CMS workspaces included  |
-| Track a create or publish job | `soql_query` on `BackgroundOperation`     | fall back to reading the site if refused   |
+| Operation                     | Tool                                      | Notes                                             |
+| ----------------------------- | ----------------------------------------- | ------------------------------------------------- |
+| Find a site and its ID        | `experience_site_read` (`list_sites`)     | never guess `communityId`                         |
+| Read one site                 | `experience_site_read` (`get_site`)       |                                                   |
+| Templates for a new site      | `experience_site_read` (`list_templates`) | names are exact strings                           |
+| Create a site                 | `experience_site_write` (`create_site`)   | approval; runs in the background                  |
+| Publish a site                | `experience_site_write` (`publish_site`)  | separate approval; immediate; no unpublish        |
+| Published content of a site   | `cms_delivery` (`list_site_contents`)     | read-only; legacy CMS workspaces included         |
+| Track a create or publish job | `soql_query` on `BackgroundOperation`     | if unreadable, report submitted but not confirmed |
 
 **CRITICAL**: Always call `cirra_ai_init()` FIRST.
 
@@ -277,17 +288,18 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 
 ## Common Pitfalls
 
-| Pitfall                                                    | Fix                                                                                |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Using a site name or URL prefix as `communityId`           | `list_sites` first; the ID starts with `0DB`                                       |
-| Typing a template name from memory                         | Use the exact string from `list_templates`                                         |
-| Bundling a publish into an earlier approval                | Ask again, separately, before every `publish_site`                                 |
-| Publishing a new site "to test it"                         | The first publish makes the URL live and lets members log in; say so before asking |
-| Re-running create or publish because the job is slow       | Both run in the background; track the `jobId` and read the site again              |
-| Treating `create_site` as "the site is ready"              | It starts a background job; the site still needs pages, members, and a publish     |
-| Expecting `list_site_contents` to show drafts              | It returns only published content; drafts are `sf-cms`                             |
-| Looking for a tool to change members, audiences, or themes | Those are Experience Builder and Experience Workspaces settings; say so            |
-| Missing `Inactive` sites in `list_sites`                   | Only users with Manage Experiences see them                                        |
+| Pitfall                                                    | Fix                                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Using a site name or URL prefix as `communityId`           | `list_sites` first; the ID starts with `0DB`                                            |
+| Typing a template name from memory                         | Use the exact string from `list_templates`                                              |
+| Bundling a publish into an earlier approval                | Ask again, separately, before every `publish_site`                                      |
+| Publishing a new site "to test it"                         | The first publish makes the URL live and lets members log in; say so before asking      |
+| Re-running create or publish because the job is slow       | Both run in the background; track the `jobId`                                           |
+| Reporting a publish as done because the site reads `Live`  | A live site stays `Live` while a publish is pending or failed; only the job confirms it |
+| Treating `create_site` as "the site is ready"              | It starts a background job; the site still needs pages, members, and a publish          |
+| Expecting `list_site_contents` to show drafts              | It returns only published content; drafts are `sf-cms`                                  |
+| Looking for a tool to change members, audiences, or themes | Those are Experience Builder and Experience Workspaces settings; say so                 |
+| Missing `Inactive` sites in `list_sites`                   | Only users with Manage Experiences see them                                             |
 
 ---
 
