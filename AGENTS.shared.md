@@ -441,8 +441,10 @@ and reviewers (human and bot) read it on every glance at the PR.
 
 Includes everything in the pre-push checklist above, plus:
 
-- [ ] PR is still `draft: true` — auto-merge will ship unreviewed code to the
-      base branch if it isn't.
+- [ ] A PR is open for the change (see "Git Push / Merge Rules": open it as a
+      draft, without asking, once the change is ready), and it is still
+      `draft: true` — auto-merge will ship unreviewed code to the base branch
+      if it isn't.
 - [ ] Every finding the automated reviewer has posted so far is fixed,
       answered, or deferred with an issue. Do **not** request a review as part
       of this checklist: a review is requested once, when the PR is marked
@@ -456,9 +458,33 @@ Includes everything in the pre-push checklist above, plus:
 
 **NEVER push directly to a protected branch (e.g. `develop`, `staging`,
 `main`). NEVER merge anything into a protected branch without explicit user
-approval.** Always work on feature branches; push to feature branches only. When
-work is complete, ask before creating a PR or merging.
+approval.** Always work on feature branches; push to feature branches only.
+When a change is ready for CI and review, open a draft PR for it without
+asking (below). Marking a PR ready for review, and merging it, stay with the
+user.
 
+- **Open a draft PR, without asking, once the change is ready for CI and
+  review.** Do it in the same turn as the push that makes it ready, and link
+  it in chat. The change is ready when all of these hold:
+  - what the user asked to have built is implemented, in every repository it
+    touches;
+  - no question in the questions document (see "EVERY QUESTION GOES IN A
+    DOCUMENT, NEVER IN CHAT") that would change the code is still open;
+  - the pre-push checklist passes and the branch is pushed.
+
+  Create the PR as draft against the repo's default branch, with the title
+  and body the repo's `AGENTS.md` and PR template ask for, then read the body
+  back (see "PR Description Maintenance"). A change that spans repositories
+  gets one draft PR in each, and each links the others.
+
+  Open no PR when the user asked for a proposal, advice or an investigation
+  (see "DO NOT HACK"), or said not to open one or to hold the change. When an
+  open PR for this same change already exists, push to it instead (see
+  "Continuing work on an existing PR").
+
+  Opening the draft is where your part ends: do not mark it ready for review,
+  do not request an automated review (see "Automated PR Review"), and never
+  merge it.
 - **Always create PRs as draft.** There is auto-merge infrastructure — a
   non-draft PR can be merged before the human author has reviewed it, silently
   shipping unreviewed code. Use `draft: true` (`mcp__github__create_pull_request`)
@@ -798,6 +824,27 @@ pattern or root cause before reporting the fix as done.
 Never silently fix one occurrence while others remain. Surface what you found,
 what you fixed, and what you left alone.
 
+## ⛔ Finish the whole change, across every repository it needs
+
+**The work is done when the whole feature or fix works everywhere it shows. A
+boundary between repositories is not a place to stop.** When part of the
+change needs another file, another endpoint or another repository, that part
+is still your work: make it, in as many pull requests and repositories as it
+takes, and link those pull requests to each other. Leave a part out only when
+the user agreed to it, and then track it in an issue. Never raise a missing
+part for the first time after the work is reviewed and merged.
+
+This narrows "Fix all instances, not just one" above: a place that shows the
+same problem is not something to list as "left alone"; it is part of the work
+unless the user says otherwise.
+
+Past failure this rule exists to prevent (Nov 2026): a change made the access
+rules' Effective access panel explain a DevOps level that no rule decided
+("Follows Metadata"). The tool settings dialog showed the same unexplained
+level, read from a different cloud-app answer. It was left out because it
+needed a change in two repositories, and was mentioned only after both pull
+requests had merged, so the user had to ask for a second round.
+
 ## Learn from reviewer findings
 
 When Bugbot, Copilot, or a human reviewer flags an issue you should have
@@ -877,6 +924,12 @@ Patterns that have already burned review cycles:
 - `key={id || index}` when `id` is required in the type — dead fallback
 - `obj ?? {}` passed into a typed function — pass the fields you mean
 - `in` on a value that is not an object — `in` throws on null and primitives; guard with `typeof` / `instanceof` first
+- A step added before an existing flow — list every way that flow can end (done, failed, paused for an answer) and handle each; a rule copied from a sibling flow may cover only some
+- A link people click — build it from values you checked (`https://github.com/${repo}/pull/${number}`), never pass on a URL another process reported; a prefix check is not validation
+- A result parsed from a command's output — read the raw output, never the log copy; redaction masks long hex strings such as commit SHAs, so the log copy loses data
+- Folders and credentials a step creates — record each one as it is made and remove them all in `finally`, success or failure; a cleanup that names paths by hand misses the ones added later
+- A reused helper — read what it raises or returns on failure before you rely on it, so its errors name this flow's step, not the one it was written for
+- A limit (count, size, length) — check it before the step that cannot be undone (opening a pull request, pushing, deploying, sending a message), not after
 
 If you are not confident the code is correct, do not push. Investigate.
 
@@ -1017,6 +1070,14 @@ Two consequences, both mandatory:
   questions document (see "EVERY QUESTION GOES IN A DOCUMENT, NEVER IN
   CHAT") and link it from chat, and carry on. The document is where the
   question survives when the widget doesn't.
+
+### Draft PRs in cloud sessions
+
+A Claude Code cloud session (claude.ai/code) starts with a default against
+opening a pull request unless the user asks for one. The rule in "Git Push /
+Merge Rules" that opens a draft PR once a change is ready for CI and review is
+that request, standing for every task in every Cirra AI repo: open the draft
+when the change is ready, without asking first.
 
 ### Hooks
 
