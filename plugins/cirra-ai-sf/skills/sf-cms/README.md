@@ -10,6 +10,7 @@ Salesforce CMS skill for AI coding tools. Create, update, clone, publish, and se
 - **Find Content**: Search managed content across workspaces and folders.
 - **Workspace and Channel**: List, create, update, and delete CMS spaces and channels, with the destructive cases called out before approval.
 - **Taxonomy**: Read and set taxonomy term associations on content.
+- **Search Settings**: Choose which content types a channel's search can find, and rebuild the channel's search index.
 
 ## Installation
 
@@ -48,38 +49,40 @@ Creating or updating content never makes it live. The skill asks again before pu
 
 ### Common Operations
 
-| Operation       | Example Request                                        |
-| --------------- | ------------------------------------------------------ |
-| Create content  | "Add a news article about the Q3 launch"               |
-| Update content  | "Update the Q3 launch article headline"                |
-| Publish         | "Publish the Q3 launch article to the Partner Portal"  |
-| Verify delivery | "What content is live on the customer portal?"         |
-| Troubleshoot    | "Why isn't the Q3 launch article showing on the site?" |
-| Search          | "Find CMS content mentioning pricing"                  |
-| Channel setup   | "Create a CMS channel for the partner site"            |
+| Operation       | Example Request                                         |
+| --------------- | ------------------------------------------------------- |
+| Create content  | "Add a news article about the Q3 launch"                |
+| Update content  | "Update the Q3 launch article headline"                 |
+| Publish         | "Publish the Q3 launch article to the Partner Portal"   |
+| Verify delivery | "What content is live on the customer portal?"          |
+| Troubleshoot    | "Why isn't the Q3 launch article showing on the site?"  |
+| Search          | "Find CMS content mentioning pricing"                   |
+| Search settings | "Make news articles searchable on the customer channel" |
+| Channel setup   | "Create a CMS channel for the partner site"             |
 
 ## Related Skills
 
-| Skill           | When to Use                                                               |
-| --------------- | ------------------------------------------------------------------------- |
-| sf-metadata     | Create or inspect a `ManagedContentType` — content types are Metadata API |
-| sf-connect-rest | DAM providers, search indexing, folder sharing, legacy CMS workspaces     |
-| sf-permissions  | Diagnose CMS workspace access after a permission-shaped failure           |
+| Skill               | When to Use                                                                 |
+| ------------------- | --------------------------------------------------------------------------- |
+| sf-metadata         | Create or inspect a `ManagedContentType` — content types are Metadata API   |
+| sf-experience-cloud | Experience Cloud sites: find a site, publish its Experience Builder changes |
+| sf-permissions      | Diagnose CMS workspace access after a permission-shaped failure             |
 
 ## Cirra AI MCP Tools — for developers
 
 > This section is for Salesforce developers building integrations. Admins can skip it.
 
-| Operation                      | MCP Tool                                                             |
-| ------------------------------ | -------------------------------------------------------------------- |
-| Discover workspaces / channels | `cms_content` (`list_spaces`, `list_channels`)                       |
-| Discover content types         | `metadata_list` / `metadata_read` (`ManagedContentType`)             |
-| Search content                 | `cms_content` (`search`)                                             |
-| Create / clone content         | `cms_content` (`create`, `clone`)                                    |
-| Edit / remove content          | `cms_content` (`update`, `delete`) — operates on a variant           |
-| Publish / unpublish            | `cms_content` (`publish`, `unpublish`) — unpublish takes variant IDs |
-| Read what is live              | `cms_delivery`                                                       |
-| CMS resources without a tool   | `connect_rest`                                                       |
+| Operation                      | MCP Tool                                                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Discover workspaces / channels | `cms_content` (`list_spaces`, `list_channels`)                                                                          |
+| Discover content types         | `metadata_list` / `metadata_read` (`ManagedContentType`)                                                                |
+| Search content                 | `cms_content` (`search`)                                                                                                |
+| Create / clone content         | `cms_content` (`create`, `clone`)                                                                                       |
+| Edit / remove content          | `cms_content` (`update`, `delete`) — operates on a variant                                                              |
+| Publish / unpublish            | `cms_content` (`publish`, `unpublish`) — unpublish takes variant IDs                                                    |
+| Read what is live              | `cms_delivery`                                                                                                          |
+| Published content of a site    | `cms_delivery` (`list_site_contents`)                                                                                   |
+| Channel search settings        | `cms_content` (`get_searchable_content_types`, `set_searchable_content_type`, `get_search_indexes`, `run_search_index`) |
 
 ## Requirements
 

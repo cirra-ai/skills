@@ -80,7 +80,7 @@ never as a fact to write against blind.
    obviously disposable name (e.g. `{ECA_DeveloperName}_probe_tmp`), and
    `metadata_delete` it if the call succeeds.
 
-A Tooling/Connect REST lookup is preferable when available; provoking the error
+A Tooling API lookup is preferable when one is available; provoking the error
 is the fastest reliable fallback when it is not.
 
 ---
