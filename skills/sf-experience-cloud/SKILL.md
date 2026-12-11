@@ -145,10 +145,12 @@ confirmed**, give the `jobId`, and tell the user how to confirm it: Salesforce e
 publishing user when a publish goes live, and the Change History panel in Experience Builder
 Settings records each publish.
 
-A publish that is still running after 15 minutes times out, and Salesforce then requires it to
-be started again. That second publish needs its own approval. Never re-run `create_site` or
-`publish_site` because a job looks slow: a second create makes a duplicate or fails on the name,
-and a second publish is a second release.
+A create that is still running after 10 minutes, or a publish after 15 minutes, times out, and
+Salesforce then requires it to be started again. That second create or publish needs its own
+approval. Never re-run `create_site` or `publish_site` because a job looks slow: a second create
+makes a duplicate or fails on the name, and a second publish is a second release. Salesforce
+removes a finished job's record after 24 hours, so a job you can no longer find is not a failed
+one: report it as not confirmed.
 
 ---
 
@@ -194,7 +196,7 @@ and a second publish is a second release.
    template parameters. Say that creating a site does not publish it: visitors cannot reach an
    Aura or LWR site's URL until its first publish. Get approval. **End your turn.**
 6. **`create_site`**. Keep `result.jobId`.
-7. **Track the job** (see above) until it reads `Complete` or `Error`.
+7. **Track the job** (see above) until it finishes: `Complete`, `Error`, `Canceled`, or `Merged`.
 8. **Report** the new site's name, `communityId`, status, and URL, or that creation was submitted
    but not confirmed, with the `jobId`. Next steps happen outside the
    tools: build the pages in Experience Builder, add members, and set access in Experience
@@ -213,7 +215,7 @@ and a second publish is a second release.
 4. **Get explicit approval for this publish**, separate from anything approved earlier.
    **End your turn.**
 5. **`publish_site`** with the `communityId`. Keep `result.jobId`.
-6. **Track the job** (see above) until it reads `Complete` or `Error`. Report the publish as done
+6. **Track the job** (see above) until it finishes: `Complete`, `Error`, `Canceled`, or `Merged`. Report the publish as done
    only on `Complete`, with the site URL. Otherwise report it as submitted but not confirmed, with
    the `jobId`: `get_site` cannot tell a finished publish of a live site from a pending or failed
    one.
