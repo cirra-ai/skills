@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Flag MCP tool calls in skill Markdown that do not match the Cirra AI MCP Server schemas.
 
+``scripts/validate-skills.sh`` runs this on every skill and on ``tests/integration/``.
+
 Checks (all inside Markdown under the given roots, default ``skills/``):
 
 1. ``soql_query`` / ``tooling_api_query`` called with a ``query=`` argument.
@@ -18,6 +20,8 @@ Checks (all inside Markdown under the given roots, default ``skills/``):
 8. ``bulk_dml(...)`` update by filter that is incomplete: ``whereClause`` without ``set``
    (or the reverse), ``expectedCount`` without both, or a filter on an operation other
    than ``update`` (the server only updates by filter).
+9. ``tooling_api_dml(...)`` called with ``records=`` / ``recordIds=``. It handles one
+   record: ``record=`` for insert/update/upsert, ``recordId=`` for delete.
 
 Only fenced code blocks and inline code spans are scanned, since prose never
 carries a literal call. Put ``<!-- mcp-signatures: allow -->`` on the line
@@ -38,7 +42,7 @@ QUERY_TOOLS = ("soql_query", "tooling_api_query")
 ALLOW_MARKER = "mcp-signatures: allow"
 
 FENCE_RE = re.compile(r"^(```|~~~)")
-CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml|bulk_dml)\s*\(")
+CALL_RE = re.compile(r"\b(soql_query|tooling_api_query|sobject_dml|bulk_dml|tooling_api_dml)\s*\(")
 KWARG_RE = re.compile(r"\s*(\w+)\s*=(?!=)")
 
 
@@ -236,6 +240,16 @@ def check_file(path: Path) -> list[Finding]:
                     findings.append(Finding(path, line_no, "sobject_dml: operation is `insert`, not `create`"))
             elif tool == "bulk_dml":
                 findings.extend(_check_bulk_filter(path, line_no, top))
+            elif tool == "tooling_api_dml":
+                plural = ", ".join(f"`{k}=`" for k in sorted(kw & {"records", "recordIds"}))
+                if plural:
+                    findings.append(
+                        Finding(
+                            path,
+                            line_no,
+                            f"tooling_api_dml: no {plural}; it takes one `record=` (or `recordId=` for delete)",
+                        )
+                    )
     return findings
 
 

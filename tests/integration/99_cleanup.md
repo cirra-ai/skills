@@ -22,50 +22,54 @@ Delete in this order to respect lookup/master-detail relationships:
 ### 1a. Delete Events
 
 ```
-soql_query(query="SELECT Id FROM Event WHERE Subject LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Event", records=[...ids...])
+soql_query(sObject="Event", fields=["Id"], whereClause="Subject LIKE 'CirraTest_%'")
+sobject_dml(operation="delete", sObject="Event", recordIds=[...ids...])
 ```
 
 ### 1b. Delete Tasks
 
 ```
-soql_query(query="SELECT Id FROM Task WHERE Subject LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Task", records=[...ids...])
+soql_query(sObject="Task", fields=["Id"], whereClause="Subject LIKE 'CirraTest_%'")
+sobject_dml(operation="delete", sObject="Task", recordIds=[...ids...])
 ```
 
 ### 1c. Delete Cases
 
 ```
-soql_query(query="SELECT Id FROM Case WHERE Subject LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Case", records=[...ids...])
+soql_query(sObject="Case", fields=["Id"], whereClause="Subject LIKE 'CirraTest_%'")
+sobject_dml(operation="delete", sObject="Case", recordIds=[...ids...])
 ```
 
 ### 1d. Delete Opportunities
 
 ```
-soql_query(query="SELECT Id FROM Opportunity WHERE Name LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Opportunity", records=[...ids...])
+soql_query(sObject="Opportunity", fields=["Id"], whereClause="Name LIKE 'CirraTest_%'")
+sobject_dml(operation="delete", sObject="Opportunity", recordIds=[...ids...])
 ```
 
 ### 1e. Delete Contacts
 
 ```
-soql_query(query="SELECT Id FROM Contact WHERE LastName LIKE 'CirraTest_%' OR Account.Name LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Contact", records=[...ids...])
+soql_query(sObject="Contact", fields=["Id"], whereClause="LastName LIKE 'CirraTest_%' OR Account.Name LIKE 'CirraTest_%'")
+sobject_dml(operation="delete", sObject="Contact", recordIds=[...ids...])
 ```
 
 ### 1f. Delete Leads
 
 ```
-soql_query(query="SELECT Id FROM Lead WHERE LastName LIKE 'CirraTest_%' OR Company LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Lead", records=[...ids...])
+soql_query(sObject="Lead", fields=["Id"], whereClause="LastName LIKE 'CirraTest_%' OR Company LIKE 'CirraTest_%'")
+sobject_dml(operation="delete", sObject="Lead", recordIds=[...ids...])
 ```
 
 ### 1g. Delete Accounts (parents last)
 
+The 251 `CirraTest_Bulk_*` Accounts are left for Step 2: there are more of them
+than `sobject_dml` handles in one call (~200) and than the `soql_query` default
+`limit` (200) returns.
+
 ```
-soql_query(query="SELECT Id FROM Account WHERE Name LIKE 'CirraTest_%'")
-sobject_dml(operation="delete", sObject="Account", records=[...ids...])
+soql_query(sObject="Account", fields=["Id"], whereClause="Name LIKE 'CirraTest_%' AND (NOT Name LIKE 'CirraTest_Bulk_%')")
+sobject_dml(operation="delete", sObject="Account", recordIds=[...ids...])
 ```
 
 | Check                     | Expected                            | Result |
@@ -76,34 +80,37 @@ sobject_dml(operation="delete", sObject="Account", records=[...ids...])
 | All Opportunities deleted | 0 remaining                         |        |
 | All Contacts deleted      | 0 remaining                         |        |
 | All Leads deleted         | 0 remaining                         |        |
-| All Accounts deleted      | 0 remaining (including 251 bulk)    |        |
+| All Accounts deleted      | 0 remaining (except 251 bulk)       |        |
 
 ---
 
 ## Step 2: Delete Bulk Test Data
 
-The 251 bulk-insert records use a different prefix.
+Step 1g skipped the 251 bulk-insert Accounts. Delete them with the Bulk API:
 
 ```
-soql_query(query="SELECT Id FROM Account WHERE Name LIKE 'CirraTest_Bulk_%'")
-sobject_dml(operation="delete", sObject="Account", records=[...ids...])
+bulk_query(sObject="Account", fields=["Id"], whereClause="Name LIKE 'CirraTest_Bulk_%'")
+bulk_dml(operation="delete", sObject="Account", recordIds=[...ids...])
+```
+
+Then sweep the hierarchy and upsert Accounts. Step 1g already removed them, so
+these normally match nothing:
+
+```
+soql_query(sObject="Account", fields=["Id"], whereClause="Name LIKE 'CirraTest_Hierarchy_%'")
+sobject_dml(operation="delete", sObject="Account", recordIds=[...ids...])
 ```
 
 ```
-soql_query(query="SELECT Id FROM Account WHERE Name LIKE 'CirraTest_Hierarchy_%'")
-sobject_dml(operation="delete", sObject="Account", records=[...ids...])
-```
-
-```
-soql_query(query="SELECT Id FROM Account WHERE Name LIKE 'CirraTest_Upsert_%'")
-sobject_dml(operation="delete", sObject="Account", records=[...ids...])
+soql_query(sObject="Account", fields=["Id"], whereClause="Name LIKE 'CirraTest_Upsert_%'")
+sobject_dml(operation="delete", sObject="Account", recordIds=[...ids...])
 ```
 
 | Check                      | Expected    | Result |
 | -------------------------- | ----------- | ------ |
 | Bulk accounts deleted      | 251 removed |        |
-| Hierarchy accounts deleted | 5 removed   |        |
-| Upsert accounts deleted    | 2 removed   |        |
+| Hierarchy accounts deleted | 0 remaining |        |
+| Upsert accounts deleted    | 0 remaining |        |
 
 ---
 
@@ -155,7 +162,7 @@ metadata_delete(type="LightningComponentBundle", fullNames=[
 ### Verify
 
 ```
-tooling_api_query(sObject="LightningComponentBundle", whereClause="DeveloperName LIKE 'cirraTest%'")
+tooling_api_query(sObject="LightningComponentBundle", fields=["Id", "DeveloperName"], whereClause="DeveloperName LIKE 'cirraTest%'")
 ```
 
 Expect zero results.
@@ -170,26 +177,26 @@ then triggers.
 ### 5a. Delete Test Classes
 
 ```
-tooling_api_query(sObject="ApexClass", whereClause="Name LIKE 'CirraTest_%Test'")
+tooling_api_query(sObject="ApexClass", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%Test'")
 ```
 
-For each: `tooling_api_dml(operation="delete", sObject="ApexClass", records=[{"Id": "..."}])`
+For each: `tooling_api_dml(operation="delete", sObject="ApexClass", recordId="...")`
 
 ### 5b. Delete Main Classes
 
 ```
-tooling_api_query(sObject="ApexClass", whereClause="Name LIKE 'CirraTest_%' OR Name LIKE 'TA_CirraTest_%'")
+tooling_api_query(sObject="ApexClass", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%' OR Name LIKE 'TA_CirraTest_%'")
 ```
 
-For each: `tooling_api_dml(operation="delete", sObject="ApexClass", records=[{"Id": "..."}])`
+For each: `tooling_api_dml(operation="delete", sObject="ApexClass", recordId="...")`
 
 ### 5c. Delete Triggers
 
 ```
-tooling_api_query(sObject="ApexTrigger", whereClause="Name LIKE 'CirraTest_%'")
+tooling_api_query(sObject="ApexTrigger", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%'")
 ```
 
-For each: `tooling_api_dml(operation="delete", sObject="ApexTrigger", records=[{"Id": "..."}])`
+For each: `tooling_api_dml(operation="delete", sObject="ApexTrigger", recordId="...")`
 
 | Check                    | Expected    | Result |
 | ------------------------ | ----------- | ------ |
@@ -200,8 +207,8 @@ For each: `tooling_api_dml(operation="delete", sObject="ApexTrigger", records=[{
 ### Verify
 
 ```
-tooling_api_query(sObject="ApexClass", whereClause="Name LIKE 'CirraTest_%' OR Name LIKE 'TA_CirraTest_%'")
-tooling_api_query(sObject="ApexTrigger", whereClause="Name LIKE 'CirraTest_%'")
+tooling_api_query(sObject="ApexClass", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%' OR Name LIKE 'TA_CirraTest_%'")
+tooling_api_query(sObject="ApexTrigger", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%'")
 ```
 
 Both expect zero results.
@@ -225,17 +232,17 @@ rm -rf ./audit_output/
 Run a comprehensive check that nothing CirraTest\_\* remains.
 
 ```
-soql_query(query="SELECT COUNT(Id) FROM Account WHERE Name LIKE 'CirraTest_%'")
-soql_query(query="SELECT COUNT(Id) FROM Contact WHERE LastName LIKE 'CirraTest_%'")
-soql_query(query="SELECT COUNT(Id) FROM Opportunity WHERE Name LIKE 'CirraTest_%'")
-soql_query(query="SELECT COUNT(Id) FROM Case WHERE Subject LIKE 'CirraTest_%'")
-soql_query(query="SELECT COUNT(Id) FROM Lead WHERE LastName LIKE 'CirraTest_%'")
-soql_query(query="SELECT COUNT(Id) FROM Task WHERE Subject LIKE 'CirraTest_%'")
-soql_query(query="SELECT COUNT(Id) FROM Event WHERE Subject LIKE 'CirraTest_%'")
-tooling_api_query(sObject="ApexClass", whereClause="Name LIKE 'CirraTest_%' OR Name LIKE 'TA_CirraTest_%'")
-tooling_api_query(sObject="ApexTrigger", whereClause="Name LIKE 'CirraTest_%'")
+soql_query(sObject="Account", fields=["COUNT(Id)"], whereClause="Name LIKE 'CirraTest_%'")
+soql_query(sObject="Contact", fields=["COUNT(Id)"], whereClause="LastName LIKE 'CirraTest_%'")
+soql_query(sObject="Opportunity", fields=["COUNT(Id)"], whereClause="Name LIKE 'CirraTest_%'")
+soql_query(sObject="Case", fields=["COUNT(Id)"], whereClause="Subject LIKE 'CirraTest_%'")
+soql_query(sObject="Lead", fields=["COUNT(Id)"], whereClause="LastName LIKE 'CirraTest_%'")
+soql_query(sObject="Task", fields=["COUNT(Id)"], whereClause="Subject LIKE 'CirraTest_%'")
+soql_query(sObject="Event", fields=["COUNT(Id)"], whereClause="Subject LIKE 'CirraTest_%'")
+tooling_api_query(sObject="ApexClass", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%' OR Name LIKE 'TA_CirraTest_%'")
+tooling_api_query(sObject="ApexTrigger", fields=["Id", "Name"], whereClause="Name LIKE 'CirraTest_%'")
 metadata_list(type="Flow")  -- filter for CirraTest_
-tooling_api_query(sObject="LightningComponentBundle", whereClause="DeveloperName LIKE 'cirraTest%'")
+tooling_api_query(sObject="LightningComponentBundle", fields=["Id", "DeveloperName"], whereClause="DeveloperName LIKE 'cirraTest%'")
 ```
 
 | Object      | Expected Count | Actual Count | Clean? |
