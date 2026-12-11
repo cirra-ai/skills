@@ -3,7 +3,7 @@ name: sf-data
 plugin: cirra-ai-sf
 argument-hint: '[query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...'
 metadata:
-  version: 2.3.1
+  version: 2.3.2
 description: >
   Salesforce data and SOQL expert. Execute SOQL queries (natural language or raw SOQL),
   build optimized queries with selectivity analysis, insert/update/upsert/delete records,
@@ -126,7 +126,7 @@ Load, mass-update, delete, or export more than 200 records with Bulk API 2.0 (`b
 
 1. **Describe** — `sobject_describe` to confirm field API names, required fields and picklist values (CSV headers must be API names)
 2. **Confirm** — state object, operation, record count (or "CSV upload") and get explicit approval; for `hardDelete` restate that rows bypass the Recycle Bin. For an update by filter, run the preview first (no `expectedCount`; it writes nothing) and put its count in the approval request together with the condition and the new values
-3. **Execute** — `bulk_dml` / `bulk_query`. An update by filter runs with `expectedCount` set to the approved count; if the count has changed it writes nothing, so preview and ask again. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting, or `abort=true` to cancel. Above 10,000 records an update by filter returns an update job (`buw_...`): call with it until the result no longer has `timedOut: true`
+3. **Execute** — `bulk_dml` / `bulk_query`. An update by filter runs with `expectedCount` set to the approved count; if the count has changed it writes nothing, so preview and ask again. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting (`bulk_dml` also takes `abort=true` to cancel). A `bulk_query` reply with `nextLocator` has more rows: call again with the same `jobId` and `locator` set to it. Above 10,000 records an update by filter returns an update job (`buw_...`): call with it until the result no longer has `timedOut: true`
 4. **Report** — job id, succeeded / failed / unprocessed counts, and the failed rows with their errors; for exports follow `references/mcp-pagination.md`
 5. **Verify** — an aggregate `soql_query` (`COUNT(Id)`) against the expected count
 
@@ -245,7 +245,7 @@ handled and whether local tooling is available for post-processing.
 | **Delete uses recordIds**   | Delete param differs from insert/update                             | Use `recordIds: ["id1", "id2"]` string array, not `records`            |
 | **Update by condition**     | Listing IDs sends every one through the conversation                | Same values for every match → `bulk_dml` `whereClause` + `set`         |
 | **Access errors stop work** | A grant made to finish a task changes access nobody asked to change | Report the missing access and ask; never grant it to get past an error |
-| **Bulk jobs are async**     | `bulk_dml`/`bulk_query` wait 90 s then hand back a `jobId`          | Re-call with `jobId` to wait, `abort=true` to cancel                   |
+| **Bulk jobs are async**     | `bulk_dml`/`bulk_query` wait 90 s then hand back a `jobId`          | Re-call with `jobId` to wait; `bulk_dml` takes `abort=true` to cancel  |
 | **CSV never needs the LLM** | `bulk_dml` with no `records` opens an upload job                    | Let the user upload the file from chat instead of pasting rows         |
 
 ---
@@ -705,13 +705,15 @@ Parameters:
   - whereClause: "CreatedDate = LAST_N_DAYS:365" (optional — omit to export every row)
   - limit / orderBy: (optional — both disable PK chunking; omit for real extracts)
   - queryAll: true (optional; include deleted and archived rows)
-  - jobId / abort: as for bulk_dml
+  - jobId: pass back the id of a job still running after the 90 s wait
+  - locator: with jobId, the `nextLocator` of the previous reply (next part of the results)
   - sf_user: Connection identifier
 ```
 
 Not supported: `GROUP BY`, aggregate functions, `OFFSET`, `TYPEOF`, parent-to-child subqueries —
-use `soql_query` for those. Large results arrive paginated or as an artifact; see
-`references/mcp-pagination.md`.
+use `soql_query` for those. Large results come back in parts: while a reply has `nextLocator`,
+call again with the same `jobId` and `locator` set to it. Each part arrives paginated or as an
+artifact; see `references/mcp-pagination.md`.
 
 ```
 bulk_query(sObject="Contact", fields=["Id", "Name", "Email", "Account.Name"],

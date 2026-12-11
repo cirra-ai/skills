@@ -3,7 +3,7 @@ name: sf-metadata
 plugin: cirra-ai-sf
 argument-hint: '[create|update|delete|clone|describe] {ObjectName|FieldName|type} ...'
 metadata:
-  version: 2.4.4
+  version: 2.4.5
 description: >
   Salesforce metadata operations expert. Use when creating custom objects, fields, validation
   rules, record types, permission sets, or querying org metadata structures via the Cirra AI
@@ -83,6 +83,7 @@ Modify existing metadata components in an org.
      fullName="Region",
      patch=[{ "op": "add", "path": "/customValue/-",
               "value": { "fullName": "APAC", "label": "APAC", "default": false, "isActive": true } }],
+     upsert=False,
      sf_user="<sf_user>"
    )
    ```
@@ -436,6 +437,7 @@ metadata_update(
   type="ValidationRule",
   fullName="Invoice__c.Amount_Positive",
   patch=[{ "op": "replace", "path": "/errorMessage", "value": "Amount must be greater than zero" }],
+  upsert=False,
   sf_user="<sf_user>"
 )
 ```

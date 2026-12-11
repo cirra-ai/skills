@@ -101,8 +101,12 @@ the records itself. Parameters and rules:
    )
    ```
 
-   To show the user a few of the records, run `soql_query` with the same
-   `whereClause` and `limit=5`.
+   Show the user the count, and any sample values the response carries. Do
+   not query the matching records to show examples: that puts their IDs in the
+   conversation, which an update by filter avoids. If the user asks to see
+   records, or a field the response does not show, run `soql_query` with the
+   same `whereClause`, only the fields they asked about and `limit=5`. Leave
+   `Id` out of `fields` unless they asked for IDs.
 
 3. **Ask for approval** with the object, the condition, the new values and the
    count. End your turn.
@@ -215,9 +219,18 @@ Rules:
   subqueries. For those use `soql_query`.
 - `queryAll=true` includes deleted and archived rows (useful for Recycle Bin
   audits and for finding rows to `hardDelete`).
-- Same `jobId` / `abort` handling as `bulk_dml`.
+- `jobId` waits for a job still running after the 90 s wait, as for
+  `bulk_dml`. There is no `abort` on `bulk_query`.
+- **Results come in parts.** A reply with `nextLocator` has more records:
+  call again with the same `jobId` and `locator` set to that value, until a
+  reply has no `nextLocator`. Do not split an export into filtered queries
+  to get past the size of one part.
 
-Large results come back paginated or as an artifact — follow
+```
+bulk_query(jobId="7508b00000QRSTUAA4", locator="MTAwMDA")   # next part
+```
+
+Each part comes back paginated or as an artifact — follow
 `mcp-pagination.md` (download `artifactAccess.downloadUrl` when the host
 can write files, otherwise `fetch_more` with the cursor).
 

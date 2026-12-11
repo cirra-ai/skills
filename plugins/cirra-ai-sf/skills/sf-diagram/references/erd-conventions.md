@@ -214,7 +214,7 @@ All org discovery goes through Cirra AI MCP tools (signatures in
 **Enumerate objects** (when the user has not named them):
 
 ```python
-sobjects_list()
+sobjects_list(customObjectsOnly=False)
 ```
 
 **Relationships** (Lookup vs Master-Detail):

@@ -146,7 +146,7 @@ public class BulkCsvGenerator {
 // Usage:
 // String csv = BulkCsvGenerator.generateAccountCsv(1000);
 // System.debug(csv);
-// Then use: sobject_dml(operation="insert", sobjectType="Account", records=[...]) via Cirra AI MCP
+// Then use: bulk_dml(operation="insert", sObject="Account", records=[...]) via Cirra AI MCP
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CIRRA AI MCP BULK IMPORT
@@ -162,9 +162,10 @@ Example records:
   ...
 ]
 
-STEP 2: Import using Cirra AI MCP Server
+STEP 2: Import using Cirra AI MCP Server (bulk_dml for more than 200 records;
+sobject_dml(operation="insert", sObject="Account", records=[...]) takes at most 200)
 
-sobject_dml(operation="insert", sobjectType="Account", records=[...])
+bulk_dml(operation="insert", sObject="Account", records=[...])
 
 */
 
@@ -211,7 +212,7 @@ if __name__ == '__main__':
     generate_accounts(10000)
 
 Run: python generate_bulk_data.py
-Then: sobject_dml(operation="insert", sobjectType="Account", records=[...]) via Cirra AI MCP
+Then: bulk_dml(operation="insert", sObject="Account", records=[...]) via Cirra AI MCP
 
 */
 
@@ -222,14 +223,14 @@ Then: sobject_dml(operation="insert", sobjectType="Account", records=[...]) via 
 /*
 CLEANUP via Cirra AI MCP Server:
 
-Step 1: Query IDs to delete
-soql_query(query="SELECT Id FROM Account WHERE Name LIKE 'BulkTest%' OR Name LIKE 'BulkData%' OR Name LIKE 'BulkImport%'")
+Step 1: Query IDs to delete (bulk_query for thousands of rows)
+bulk_query(sObject="Account", fields=["Id"], whereClause="Name LIKE 'BulkTest%' OR Name LIKE 'BulkData%' OR Name LIKE 'BulkImport%'")
 
 Step 2: Delete records
-sobject_dml(operation="delete", sobjectType="Account", records=[...])
+bulk_dml(operation="delete", sObject="Account", recordIds=[...])
 
-For hard delete (permanent, requires permission):
-sobject_dml(operation="hardDelete", sobjectType="Account", records=[...])
+For hard delete (permanent, skips the Recycle Bin, needs the Bulk API Hard Delete permission):
+bulk_dml(operation="hardDelete", sObject="Account", recordIds=[...])
 */
 
 // ═══════════════════════════════════════════════════════════════════════════════

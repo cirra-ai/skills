@@ -174,9 +174,8 @@ For real-time error monitoring, publish a Platform Event instead of creating a r
 ```
 metadata_create(
   type="Flow",
-  fullName="Sub_LogError",
-  metadata={ ... },  // Sub_LogError flow metadata
-  orgAlias="myorg"
+  metadata=[{"fullName": "Sub_LogError", ...}],  // Sub_LogError flow metadata
+  sf_user="admin@myorg.example"                  // optional: which connected org
 ) via Cirra AI MCP
 ```
 

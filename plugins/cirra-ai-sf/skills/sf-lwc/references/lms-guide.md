@@ -83,7 +83,7 @@ Lightning Message Channels are metadata files that define the message schema.
 ### 2. Deploy Message Channel
 
 ```
-metadata_create(type="LightningMessageChannel", fullName="AccountSelected__c", metadata={...})
+metadata_create(type="LightningMessageChannel", metadata=[{"fullName": "AccountSelected__c", ...}])
 ```
 
 ### 3. Import Message Channel in Component
@@ -602,10 +602,10 @@ handleMessage(message) {
    console.log('Subscription:', this.subscription); // Should not be null
    ```
 
-3. Is the message channel deployed?
+3. Is the message channel deployed? List the org's channels and look for it:
 
    ```
-   metadata_create(type="LightningMessageChannel", fullName="AccountSelected__c", metadata={...})
+   metadata_list(type="LightningMessageChannel")
    ```
 
 4. Are publisher and subscriber using the same channel?

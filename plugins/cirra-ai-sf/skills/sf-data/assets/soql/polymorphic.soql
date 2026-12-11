@@ -192,4 +192,4 @@ for (Task t : tasks) {
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- CIRRA AI MCP USAGE
 -- ═══════════════════════════════════════════════════════════════════════════════
--- soql_query(query="SELECT Id, Subject, TYPEOF Who WHEN Contact THEN FirstName, LastName WHEN Lead THEN Company END FROM Task WHERE ActivityDate = TODAY LIMIT 10") via Cirra AI MCP
+-- soql_query(sObject="Task", fields=["Id", "Subject", "TYPEOF Who WHEN Contact THEN FirstName, LastName WHEN Lead THEN Company END"], whereClause="ActivityDate = TODAY", limit=10) via Cirra AI MCP

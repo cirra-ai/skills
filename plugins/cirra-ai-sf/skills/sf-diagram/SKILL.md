@@ -3,7 +3,7 @@ name: sf-diagram
 plugin: cirra-ai-sf
 argument-hint: '[oauth|erd|integration|landscape|hierarchy|agentforce] ...'
 metadata:
-  version: 2.0.6
+  version: 2.0.7
 description: >
   Creates Salesforce architecture diagrams using Mermaid with ASCII fallback. Use when
   visualizing OAuth flows, data models (ERDs), integration sequences, system landscapes,
@@ -428,6 +428,7 @@ soql_query(
 
 ```
 sobjects_list(
+  customObjectsOnly=False,
   sf_user="<sf_user>"
 )
 ```

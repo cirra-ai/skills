@@ -347,19 +347,23 @@ System.assert(sr.isSuccess());
 
 Follow this 5-step deployment validation:
 
-| Step | Action                     | Tool/Method                            | Success Criteria          |
-| ---- | -------------------------- | -------------------------------------- | ------------------------- |
-| 1    | Validate XML structure     | Flow validator scripts                 | No errors                 |
-| 2    | Deploy with checkOnly=true | `metadata_create(..., checkOnly=true)` | Deployment succeeds       |
-| 3    | Verify package.xml         | Manual review                          | API version matches flow  |
-| 4    | Test with minimal data     | 1-5 records in sandbox                 | Basic functionality works |
-| 5    | Test with bulk data        | 200+ records in sandbox                | Governor limits OK        |
+| Step | Action                     | Tool/Method                         | Success Criteria          |
+| ---- | -------------------------- | ----------------------------------- | ------------------------- |
+| 1    | Validate XML structure     | Flow validator scripts              | No errors                 |
+| 2    | Deploy as Draft to sandbox | `metadata_create(type="Flow", ...)` | Deployment succeeds       |
+| 3    | Verify package.xml         | Manual review                       | API version matches flow  |
+| 4    | Test with minimal data     | 1-5 records in sandbox              | Basic functionality works |
+| 5    | Test with bulk data        | 200+ records in sandbox             | Governor limits OK        |
 
 ### Dry-Run Deployment
 
+The Cirra AI MCP Server has no validate-only (`checkOnly`) deploy. Deploy the flow as
+`Draft` to a sandbox connection instead: a Draft version never runs, and the Tooling API
+`Flow.Status` check that follows shows `InvalidDraft` if the org rejects it.
+
 ```
-# Validate without deploying
-metadata_create(type="Flow", fullName="My_Flow", metadata={...}, checkOnly=true)
+# Deploy inactive to a sandbox (sf_user selects the sandbox connection)
+metadata_create(type="Flow", metadata=[{"fullName": "My_Flow", "status": "Draft", ...}], sf_user="admin@mycompany.com.sandbox")
 ```
 
 ### Package.xml Verification
@@ -529,7 +533,7 @@ soql_query(
 metadata_create(type="Flow", metadata=[{"fullName": "My_Flow", "label": "My Flow", "apiVersion": 67, "processType": "AutoLaunchedFlow", "status": "Draft", ...}])
 
 # Activate a version
-metadata_update(type="FlowDefinition", metadata=[{"fullName": "My_Flow", "activeVersionNumber": 1}])
+metadata_update(type="FlowDefinition", metadata=[{"fullName": "My_Flow", "activeVersionNumber": 1}], upsert=False)
 
 # Query paused / failed flow interviews
 soql_query(sObject="FlowInterview", fields=["Id", "InterviewStatus", "CurrentElement"], whereClause="InterviewStatus IN ('Paused', 'Error')", limit=10)

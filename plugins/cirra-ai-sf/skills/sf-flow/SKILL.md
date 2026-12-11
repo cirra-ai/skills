@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.10
+  version: 2.5.11
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -182,7 +182,8 @@ Flows deploy as `Draft`. Activate only on explicit request (never silently in pr
 ```
 metadata_update(
   type="FlowDefinition",
-  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}],
+  upsert=False
 )
 ```
 
@@ -275,7 +276,8 @@ The previous version stays active until you switch it. When the user asks to act
 ```
 metadata_update(
   type="FlowDefinition",
-  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}],
+  upsert=False
 )
 ```
 
@@ -652,8 +654,8 @@ in the target org. Flows referencing missing fields will deploy but become
 `InvalidDraft` and cannot be activated.
 
 ```python
-# Confirm the object exists (custom objects especially) ...
-sobjects_list()
+# Confirm the object exists (customObjectsOnly=False also lists standard objects such as Lead) ...
+sobjects_list(customObjectsOnly=False)
 # ... then check the fields the flow references
 sobject_describe(sObject="Lead")
 # Verify TEST_Priority__c (or any custom field) appears in the field list
@@ -1578,15 +1580,15 @@ metadata_create(type="Flow", metadata=[{"fullName": "Flow_Name", "label": "Flow 
 ### Activate / deactivate a flow version
 
 ```
-metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": <version>}])
+metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": <version>}], upsert=False)
 ```
 
 To deactivate all versions: set `activeVersionNumber` to `0`.
 
 ### Delete a flow
 
-1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}])`
-2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", record={"Id": "<flow version id>"})` (repeat for each version)
+1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}], upsert=False)`
+2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", recordId="<flow version id>")` (repeat for each version)
 
 ### Check flow test coverage
 
