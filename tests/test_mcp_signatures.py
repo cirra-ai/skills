@@ -6,6 +6,7 @@ below next to the real mistakes the checker must catch.
 """
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -376,6 +377,16 @@ def test_catalog_skips_placeholders_and_choice_lists(tmp_path):
     assert live(tmp_path, fenced('sobject_dml(operation="[operation]", sObject="Account")')) == []
     assert live(tmp_path, fenced('sobject_dml(operation="<op>", sObject="Account")')) == []
     assert live(tmp_path, "`sobject_dml(operation=\"insert\"|\"update\", sObject=\"Account\")`") == []
+
+
+def test_literal_regex_does_not_backtrack_exponentially():
+    # An unterminated string of escapes used to take seconds (CodeQL py/redos).
+    start = time.perf_counter()
+    assert checker.LITERAL_RE.match('"' + "\\a" * 5000) is None
+    assert time.perf_counter() - start < 1
+    assert checker.LITERAL_RE.match('"a\\"b"').group(2) == 'a\\"b'
+    assert checker.LITERAL_RE.match("'insert'").group(2) == "insert"
+    assert checker.LITERAL_RE.match('"json"|"xml"') is None
 
 
 def test_catalog_does_not_repeat_static_findings(tmp_path):

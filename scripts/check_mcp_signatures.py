@@ -85,7 +85,9 @@ FETCH_TIMEOUT = 30
 # A literal starting with one of these is a placeholder, not a value.
 PLACEHOLDER_START = ("[", "<", "{")
 # One quoted string and nothing else (``"json"|"xml"`` is a list of choices, not a literal).
-LITERAL_RE = re.compile(r"""^(["'])((?:\\.|(?!\1).)*)\1$""", re.S)
+# A backslash is consumed only by the escape branch, so each character matches one way
+# and a long unterminated string cannot backtrack exponentially.
+LITERAL_RE = re.compile(r"""^(["'])((?:\\.|(?!\1)[^\\])*)\1$""", re.S)
 
 # Files scanned when a directory is given: Markdown, plus the Apex/SOQL templates
 # whose comments show the Cirra AI call to run them with.
