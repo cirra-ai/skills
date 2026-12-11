@@ -45,12 +45,12 @@ CAUSE: the object has not been created in this org yet
 FIX:   sf-metadata (sobject_create) first, then sf-data
 ```
 
-| Error                                      | Cause                                                                          | Fix                                                                                                                                                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SObject type 'X' not supported`           | Object does not exist in the org                                               | sf-metadata `sobject_create` first                                                                                                                                                                         |
-| `INVALID_FIELD: No such column 'Field__c'` | Field missing **or** FLS hides it — Salesforce returns the same error for both | Query `FieldDefinition` before saying the field does not exist. In schema: grant Read (and Edit to write) via `permission_set_update`. Not in schema: sf-metadata `sobject_field_create`, which grants FLS |
-| `REQUIRED_FIELD_MISSING`                   | Required field not set                                                         | `sobject_describe`, include every required field                                                                                                                                                           |
-| `FIELD_CUSTOM_VALIDATION_EXCEPTION`        | Validation rule fired                                                          | Use values that satisfy the rule (sf-metadata can show it)                                                                                                                                                 |
+| Error                                      | Cause                                                                          | Fix                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SObject type 'X' not supported`           | Object does not exist in the org                                               | sf-metadata `sobject_create` first                                                                                                                                                                                                                                                                                                                                                                                          |
+| `INVALID_FIELD: No such column 'Field__c'` | Field missing **or** FLS hides it — Salesforce returns the same error for both | Query `FieldDefinition` before saying the field does not exist. If it is in the schema, the connected user lacks Read (and Edit, to write it): tell the user which field and which user, and stop. Hand the grant to sf-provisioning only when they ask for it. Do not call `permission_set_update` to finish the task. If it is absent from `FieldDefinition`, it is not on the object: sf-metadata `sobject_field_create` |
+| `REQUIRED_FIELD_MISSING`                   | Required field not set                                                         | `sobject_describe`, include every required field                                                                                                                                                                                                                                                                                                                                                                            |
+| `FIELD_CUSTOM_VALIDATION_EXCEPTION`        | Validation rule fired                                                          | Use values that satisfy the rule (sf-metadata can show it)                                                                                                                                                                                                                                                                                                                                                                  |
 
 ---
 
@@ -111,11 +111,12 @@ run across more than one chunk with room to spare.
 | sf-flow     | → sf-data  | "Create Opportunities with StageName = 'Closed Won'" |
 | sf-metadata | → sf-data  | After creating the object/field, seed sample records |
 
-| From sf-data | To skill      | When                                                                   |
-| ------------ | ------------- | ---------------------------------------------------------------------- |
-| sf-data      | → sf-metadata | Describe or fix an object (`INVALID_FIELD`, missing External ID field) |
-| sf-data      | → sf-apex     | The seed data needs a deployed test class or an Apex data fix          |
-| sf-data      | → sf-flow     | A flow fault path fired during the insert                              |
+| From sf-data | To skill          | When                                                                                 |
+| ------------ | ----------------- | ------------------------------------------------------------------------------------ |
+| sf-data      | → sf-metadata     | Describe or fix an object (`INVALID_FIELD`, missing External ID field)               |
+| sf-data      | → sf-apex         | The seed data needs a deployed test class or an Apex data fix                        |
+| sf-data      | → sf-flow         | A flow fault path fired during the insert                                            |
+| sf-data      | → sf-provisioning | A field exists but the connected user lacks access, and the user asked for the grant |
 
 ---
 

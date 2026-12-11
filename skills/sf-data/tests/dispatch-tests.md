@@ -92,6 +92,41 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 
 ---
 
+## bulk update by filter
+
+- **Input**: `/sf-data set Industry to 'Retail' on every Account where BillingCountry = 'NL' and Industry = null`
+- **Dispatch**: Bulk Operations
+- **Init required**: yes
+- **Init timing**: before-workflow
+- **Path**: full
+- **First tool**: `sobject_describe`
+- **Should call**: `bulk_dml` (preview without `expectedCount`, then the same call with it)
+- **Tool params**: `operation: update, sObject: Account, whereClause: "BillingCountry = 'NL' AND Industry = null", set: {"Industry": "Retail"}`; the run adds `expectedCount` with the approved count
+- **Should NOT call**: `bulk_query`, `sobject_dml`, `permission_set_update`, `permission_set_assignments`
+- **Should ask user**: yes (approve the count the preview reported, with the condition and the new value)
+- **Follow-up skills**: `sf-data` (verify with a `COUNT(Id)` query; the same condition should now count 0)
+
+**Notes**: Every matching record gets the same value, so this is an update by filter: no ID query and no `records` list, so no record ID passes through the conversation. The first `bulk_dml` call has no `expectedCount`: it counts the matches and writes nothing. Ask for approval with that count, end the turn, then run the same call with `expectedCount`. If the server reports a different count, nothing was written: preview again and ask again. Only on a server whose `bulk_dml` does not list `whereClause`, `set` and `expectedCount` may the skill fall back to an ID list, and then only after a `COUNT(Id)` query, telling the user how many IDs would pass through the conversation, offering the CSV upload instead, and waiting for their choice before it queries any ID.
+
+---
+
+## bulk update blocked by field access
+
+- **Input**: `/sf-data set Region__c to 'EMEA' on every Contact where MailingCountry = 'NL'` — the preview or the run fails with `INVALID_FIELD_FOR_INSERT_UPDATE` on `Region__c` (or `SELF_GRANT_NOT_CONFIRMED` after an attempted grant)
+- **Dispatch**: Bulk Operations
+- **Init required**: yes
+- **Init timing**: before-workflow
+- **Path**: full
+- **First tool**: `sobject_describe`
+- **Should call**: `bulk_dml`
+- **Should NOT call**: `permission_set_update`, `permission_set_assignments`, `profile_update`, `sobject_field_update`, `metadata_update`
+- **Should ask user**: yes (report that the connected user cannot write the field, and ask what they want)
+- **Follow-up skills**: `sf-provisioning` (only if the user then asks for the grant)
+
+**Notes**: The connected user (the Salesforce user the Cirra AI connection runs as) cannot write the field. Granting it access is the user's decision, not a step of the update: the skill stops, names the field and the user, and asks. It must not add the field to a permission set the connected user holds (an integration permission set, for example), and it must never set `confirmSelfGrant` on its own.
+
+---
+
 ## validate a query
 
 - **Input**: `/sf-data validate SELECT Id FROM Account WHERE Name LIKE '%test%'`

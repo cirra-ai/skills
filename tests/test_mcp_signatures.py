@@ -98,6 +98,50 @@ def test_tooling_dml_with_record_ids(tmp_path):
     assert any("tooling_api_dml" in m and "`recordIds=`" in m for m in out)
 
 
+def test_bulk_filter_without_set(tmp_path):
+    out = messages(tmp_path, fenced('bulk_dml(operation="update", sObject="Account", whereClause="Industry = null")'))
+    assert any("add `set=`" in m for m in out)
+
+
+def test_bulk_set_without_filter(tmp_path):
+    out = messages(tmp_path, fenced('bulk_dml(operation="update", sObject="Account", set={"Industry": "Retail"})'))
+    assert any("add `whereClause=`" in m for m in out)
+
+
+def test_bulk_expected_count_without_filter(tmp_path):
+    out = messages(tmp_path, fenced('bulk_dml(operation="update", sObject="Account", expectedCount=250)'))
+    assert any("`expectedCount=`" in m for m in out)
+
+
+def test_bulk_filter_on_delete(tmp_path):
+    code = 'bulk_dml(operation="delete", sObject="Account", whereClause="Name LIKE \'Test%\'", set={"Name": null})'
+    out = messages(tmp_path, fenced(code))
+    assert any("`update` only" in m for m in out)
+
+
+def test_bulk_filter_with_limit_inside_where(tmp_path):
+    code = 'bulk_dml(operation="update", sObject="Account", whereClause="Industry = null LIMIT 10", set={"Industry": "Retail"})'
+    out = messages(tmp_path, fenced(code))
+    assert any("not whereClause" in m for m in out)
+
+
+def test_paren_inside_string_does_not_end_the_call(tmp_path):
+    # An unbalanced "(" inside the filter must not hide the missing `set=`.
+    code = 'bulk_dml(operation="update", sObject="Account", whereClause="Name LIKE \'%(%\'")'
+    out = messages(tmp_path, fenced(code))
+    assert any("add `set=`" in m for m in out)
+
+
+def test_operation_text_inside_a_value_is_not_the_operation(tmp_path):
+    # `operation='update'` inside `set` must not mask the real `operation="delete"`.
+    code = (
+        'bulk_dml(set={"Description": "operation=\'update\'"}, whereClause="Id != null", '
+        'operation="delete", sObject="Account")'
+    )
+    out = messages(tmp_path, fenced(code))
+    assert any("not `delete`" in m for m in out)
+
+
 # ── Benign shapes it must accept ──────────────────────────────────────────────
 
 
@@ -153,6 +197,37 @@ def test_tool_names_in_other_tools_are_ignored(tmp_path):
 def test_tooling_dml_single_record_passes(tmp_path):
     code = """tooling_api_dml(operation="insert", sObject="ApexClass", record={"Name": "X", "Body": "records = new List<Account>();"})
 tooling_api_dml(operation="delete", sObject="ApexClass", recordId="01p")"""
+    assert messages(tmp_path, fenced(code)) == []
+
+
+def test_bulk_update_by_filter_passes(tmp_path):
+    code = """bulk_dml(
+  operation="update",
+  sObject="Contact",
+  whereClause="MailingCountry = 'NL'",
+  set={"Region__c": "EMEA"},
+  expectedCount=250
+)"""
+    assert messages(tmp_path, fenced(code)) == []
+
+
+def test_bulk_dml_without_filter_passes(tmp_path):
+    assert messages(tmp_path, fenced('bulk_dml(operation="delete", sObject="Account", recordIds=["001"])')) == []
+    assert messages(tmp_path, fenced('bulk_dml(jobId="buw_123", abort=true)')) == []
+
+
+def test_paren_inside_string_passes(tmp_path):
+    code = 'bulk_dml(operation="update", sObject="Account", whereClause="Name LIKE \'%)%\'", set={"Industry": "Retail"})'
+    assert messages(tmp_path, fenced(code)) == []
+    code = 'soql_query(sObject="Account", fields=["Id"], whereClause="Name LIKE \'%)%\'")'
+    assert messages(tmp_path, fenced(code)) == []
+
+
+def test_operation_text_inside_a_value_passes(tmp_path):
+    code = (
+        'bulk_dml(set={"Description": "operation=\'delete\'"}, whereClause="Id != null", '
+        'operation="update", sObject="Account")'
+    )
     assert messages(tmp_path, fenced(code)) == []
 
 

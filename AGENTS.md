@@ -49,7 +49,9 @@ These have broken published skills. Verify every one before pushing a skill chan
    and `tooling_api_query` take `sObject`, `fields` and `whereClause` (all required;
    `orderBy`/`limit`/`groupBy` are separate parameters and there is no `query=` string);
    `sobject_dml` delete takes `recordIds`, not `records`; `tooling_api_dml` takes one `record`
-   (or `recordId` for delete), never `records`/`recordIds`; there is no `orgAlias` parameter. The
+   (or `recordId` for delete), never `records`/`recordIds`; a `bulk_dml` update by filter takes
+   `whereClause` and `set` together (plus `expectedCount` to run it) and only for `update`;
+   there is no `orgAlias` parameter. The
    canonical signatures live in
    [`shared/references/cirra-mcp-tools.md`](shared/references/cirra-mcp-tools.md) — link it from
    the skill rather than re-describing tools. The same rules apply to the integration test plans
