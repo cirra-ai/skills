@@ -167,6 +167,10 @@ bulk_dml(
 )
 ```
 
+- **The preview returns `matchCount` and `sample`.** `sample` is the current
+  values of the fields in `set` for up to five records, and it has no record
+  IDs. Show those. Do not query the records to show examples, even when the
+  user asks to see a few: `sample` is those records, without their IDs.
 - **Approval names the count.** Show the object, the condition, the new
   values and the preview's count, and ask. Approval is the user's reply in the
   conversation, or the instructions of a scheduled task they wrote that spell
