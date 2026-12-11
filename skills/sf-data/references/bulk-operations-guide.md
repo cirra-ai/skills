@@ -8,7 +8,7 @@ Cirra AI MCP Server. Two tools wrap Salesforce **Bulk API 2.0**:
 
 Both are asynchronous: the tool submits the job, waits up to **90 seconds**,
 and either returns the finished result or a `jobId` you pass back to keep
-waiting or to abort. Full parameter tables live in
+waiting. Cancel a running job with `job_abort`. Full parameter tables live in
 `../../../shared/references/cirra-mcp-tools.md`.
 
 ## Decision Matrix — pick the smallest correct mechanism
@@ -117,11 +117,17 @@ columns when upserting by external ID on the parent.
 ### Waiting and aborting
 
 ```
-bulk_dml(jobId="7508b00000ABCDEAA4")             # wait again for the same job
-bulk_dml(jobId="7508b00000ABCDEAA4", abort=true) # cancel it
+bulk_dml(jobId="7508b00000ABCDEAA4")                         # wait again for the same job
+job_abort(kind="bulk_dml", jobId="7508b00000ABCDEAA4")       # cancel it
 ```
 
 When `jobId` is set, `records`/`operation`/`sObject` are ignored.
+
+`job_abort` needs the `kind`, the name of the tool that returned the `jobId`:
+`bulk_dml` for every `jobId` from `bulk_dml`
+(a Salesforce job id, a CSV upload handle `bih_…` or an update job `buw_…`),
+`bulk_query` for every `jobId` from `bulk_query`. Abort only a job the user
+asked to stop: records Salesforce already processed stay changed.
 
 ## `bulk_query` — query jobs
 
@@ -144,7 +150,9 @@ Rules:
   subqueries. For those use `soql_query`.
 - `queryAll=true` includes deleted and archived rows (useful for Recycle Bin
   audits and for finding rows to `hardDelete`).
-- Same `jobId` / `abort` handling as `bulk_dml`.
+- Same `jobId` handling as `bulk_dml`. Cancel with
+  `job_abort(kind="bulk_query", jobId=...)`; aborting a query job discards its
+  results and changes no records.
 
 Large results come back paginated or as an artifact — follow
 `mcp-pagination.md` (download `artifactAccess.downloadUrl` when the host
@@ -188,8 +196,8 @@ can write files, otherwise `fetch_more` with the cursor).
   `FIELD_CUSTOM_VALIDATION_EXCEPTION`, `DUPLICATES_DETECTED`, ...). Fix the
   rows and resubmit only those.
 - A job stuck in `InProgress` after several re-polls is usually blocked by
-  a trigger or flow doing too much per chunk; `abort` and consult sf-apex /
-  sf-flow.
+  a trigger or flow doing too much per chunk; ask the user before cancelling
+  it with `job_abort`, then consult sf-apex / sf-flow.
 - `INVALID_OPERATION` on `hardDelete` means the user lacks the Bulk API Hard
   Delete permission (grant via a permission set with sf-permissions, or fall
   back to `delete`).
