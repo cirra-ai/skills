@@ -168,10 +168,6 @@ Never set `confirmDelete` on your own, for example to save a call. Set it on
 the first call only when the user explicitly asked to delete the items whatever
 uses them. Do not pass it for other metadata types.
 
-If the `metadata_delete` schema has no `confirmDelete` parameter, the server
-does not run this check and the first call deletes. Confirm with the user
-before calling, and leave the parameter out.
-
 ---
 
 ## sObject and field metadata

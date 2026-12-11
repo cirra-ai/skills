@@ -102,7 +102,7 @@ Remove metadata from an org.
 4. **Delete** — use `metadata_delete` with the metadata type and fullName. For `CustomField` and `CustomObject`, repeat the step 2 call with `confirmDelete=true`, and only after the user approved in step 3.
 5. **Verify** — confirm the metadata was removed
 
-Never set `confirmDelete` on your own, for example to save a call. Set it on the first call only when the user explicitly asked to delete the items whatever uses them. If the `metadata_delete` schema has no `confirmDelete` parameter, the server does not run the step 2 check and the first call deletes: skip step 2, confirm first, and leave the parameter out. Details: [`shared/references/cirra-mcp-tools.md`](../../shared/references/cirra-mcp-tools.md).
+Never set `confirmDelete` on your own, for example to save a call. Set it on the first call only when the user explicitly asked to delete the items whatever uses them. Details: [`shared/references/cirra-mcp-tools.md`](../../shared/references/cirra-mcp-tools.md).
 
 ### Describe Object
 
