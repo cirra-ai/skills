@@ -266,17 +266,17 @@ uses them. Do not pass it for other metadata types.
 
 ## Users, profiles, permissions
 
-| Tool                                              | Required                                                                | Notes                                                                                                          |
-| ------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `user_describe`                                   | `user`                                                                  | Full user metadata by name, username, email or ID                                                              |
-| `user_create`                                     | `firstName`, `lastName`, `email`, `username`                            | Create a user (optionally cloned from a `template` user)                                                       |
-| `user_update`                                     | `user`, `operation`                                                     | `activate`, `deactivate`, `freeze`, `unfreeze`, `reset_password`, `unlock_password`, `update` (+ `properties`) |
-| `profile_describe`                                | `profile`, `permissionTypes`, `sObject`                                 |                                                                                                                |
-| `profile_update`                                  | `profile`, `patch` (JSON Patch)                                         | Object permissions, FLS, tab visibility, system permissions                                                    |
-| `profile_clone`                                   | `profile`, `clonedProfileName`                                          |                                                                                                                |
-| `permission_set_update`                           | `permissionSet`, `patch` (JSON Patch)                                   | Object and field access, system permissions. Prefer over raw `ObjectPermissions`/`FieldPermissions` DML        |
-| `permission_set_assignments`                      | `operation` (`add`/`remove`), `permissionSets`, `users`                 | Names, labels or IDs accepted                                                                                  |
-| `group_create` / `group_update` / `group_members` | `name` + `type`; `group` + `properties`; `operation`, `groups`, `users` | Public groups and queues                                                                                       |
+| Tool                                              | Required                                                                | Notes                                                                                                                                                                                                |
+| ------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user_describe`                                   | `user`                                                                  | The User record (`ProfileId`, `UserRoleId`, locale settings, `IsActive`) and `IsFrozen` / `IsPasswordLocked`, by name, username, email or ID. No profile name, license or permission set assignments |
+| `user_create`                                     | `firstName`, `lastName`, `email`, `username`                            | Create a user (optionally cloned from a `template` user)                                                                                                                                             |
+| `user_update`                                     | `user`, `operation`                                                     | `activate`, `deactivate`, `freeze`, `unfreeze`, `reset_password`, `unlock_password`, `update` (+ `properties`)                                                                                       |
+| `profile_describe`                                | `profile`, `permissionTypes`, `sObject`                                 |                                                                                                                                                                                                      |
+| `profile_update`                                  | `profile`, `patch` (JSON Patch)                                         | Object permissions, FLS, tab visibility, system permissions                                                                                                                                          |
+| `profile_clone`                                   | `profile`, `clonedProfileName`                                          |                                                                                                                                                                                                      |
+| `permission_set_update`                           | `permissionSet`, `patch` (JSON Patch)                                   | Object and field access, system permissions. Prefer over raw `ObjectPermissions`/`FieldPermissions` DML                                                                                              |
+| `permission_set_assignments`                      | `operation` (`add`/`remove`), `permissionSets`, `users`                 | Names, labels or IDs accepted                                                                                                                                                                        |
+| `group_create` / `group_update` / `group_members` | `name` + `type`; `group` + `properties`; `operation`, `groups`, `users` | Public groups and queues                                                                                                                                                                             |
 
 ### Changes to the connected user's own access
 
@@ -288,9 +288,8 @@ permission set.
 
 - **A call fails for lack of access** (`INVALID_FIELD` on a field that is in
   the schema, `INVALID_FIELD_FOR_INSERT_UPDATE`,
-  `INSUFFICIENT_ACCESS_OR_READONLY`): stop. Tell the user which object, field or permission is missing
-  and which user lacks it, and ask what they want. Do not grant it as a step
-  of the task that failed.
+  `INSUFFICIENT_ACCESS_OR_READONLY`, or `bulk_dml` refusing the job with
+  `CSV_FLS_HIDDEN_COLUMNS` or `CSV_NOT_WRITABLE_COLUMNS`): Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change. That covers an object, a field or a system permission.
 - **Never add access to a permission set, group or profile the user did not
   name.** Everyone who holds it gets the access too.
 - **The user's approval is the only guard.** No tool takes an argument that
@@ -298,6 +297,13 @@ permission set.
   only when the user asked for this change to the connected user's access and
   approved the plan that names it. A request for something else (a data load,
   a layout change) is not approval of a grant it turns out to need.
+- **The one exception: a field you create.** `sobject_field_create` gives the
+  new field read access on the connected user's profile and on System
+  Administrator by default, and `defaultFLS` / `flsOverrides` can widen it.
+  That access is part of creating the field: list in the plan which profiles
+  get read or edit access, the connected user's included, and get it approved
+  with the field. It covers only the field being created. Access to an
+  existing field is a separate change the user must ask for.
 
 ---
 
