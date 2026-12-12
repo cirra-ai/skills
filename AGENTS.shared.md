@@ -743,12 +743,14 @@ that on its own; you still handle its findings as described below.
 
 How to request:
 
-- **Bugbot:** post `bugbot run` as a top-level PR comment
-  (`mcp__github__add_issue_comment`). Cursor's
-  [Bugbot docs](https://cursor.com/docs/bugbot): "To trigger a review manually,
-  comment `cursor review` or `bugbot run` on any PR." A reply inside a review
-  thread does not trigger it
-  ([Cursor forum](https://forum.cursor.com/t/bugbot-cursor-review-only-works-as-a-standalone-comment-not-as-a-reply-in-a-pr/155876)).
+- **Bugbot:** post `review-pr` as a top-level PR comment
+  (`mcp__github__add_issue_comment`, or `gh api` with
+  `repos/{owner}/{repo}/issues/{number}/comments`). That word starts a
+  background automation job, "Cursor Automation: Review PR". It can take a
+  minute to start and several minutes to finish. It posts its findings as PR
+  comments and, if applicable, approves the PR, both as Bugbot. Post
+  `review-pr` once: do not post it again while the job is starting or
+  running, and do not post `bugbot run` or `cursor review` instead.
 - **Copilot** (only when the repo's `AGENTS.md` names it):
   `mcp__github__request_copilot_review`.
 
