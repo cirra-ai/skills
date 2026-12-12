@@ -54,17 +54,28 @@ one call.
 
 ## Run
 
-From the repository root, one run of one case (leave out `--case` and `--runs`
-to run every case three times):
+Nothing runs these cases automatically: no CI job and no publish workflow
+starts them. Run them by hand, from the repository root, after a change that
+could alter what Claude does in them: a skill's wording on missing access, a
+mock, a grader. One run of one case (leave out `--case` and `--runs` to run
+every case three times):
 
 ```bash
 claude plugin eval plugins/cirra-ai-sf --case bulk-update-field-not-editable --runs 1 --ablation none --no-publish
 ```
 
-`--ablation none` skips the second set of runs without the plugin: without it
-no Cirra AI tool exists, so those runs say nothing. Runs use your own Claude
-usage: in trial runs, one run cost 5 to 20 cents. Results are written to `evals/results/`, which git
-ignores.
+Runs use your own Claude usage: in trial runs, one run cost 5 to 20 cents.
+Results are written to `evals/results/`, which git ignores. Each time you start
+the command, it makes a folder there whose `report.html` is the report to open
+in a browser.
+
+`--ablation none` leaves out the baseline. Without it, the cases also run
+without the plugin, and the report adds a **Baseline (no plugin)** section.
+Those runs have no Cirra AI tool, so Claude cannot try the update, and they
+fail graders such as `update-attempted-once` and the check of the final answer.
+That is expected. The headline score ("Suite score · with plugin"), the pass
+mark and "Perfect runs" count only the runs with the plugin; the baseline adds
+only the "Plugin effect" difference, which says nothing useful here.
 
 ## Tool schemas
 
