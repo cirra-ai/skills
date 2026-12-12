@@ -76,6 +76,12 @@ failure mode (`FIELD_INTEGRITY_EXCEPTION` — `Invalid related list:...` or
 `Invalid field:... in related list:...`) and the fix if you hit it on a field
 created some other way.
 
+When you check a new field's access with a `FieldPermissions` query, it can
+also show read rows on the permission sets `AncCrmIntegrationUser` and
+`sfdc_slack`. Salesforce creates those rows itself, not Cirra AI, and their
+`Id` is not a regular `FieldPermissions` record Id (for example
+`0000000bhn8jcseAAA`). Do not report them as access the field creation granted.
+
 ```
 metadata_create(
   type="PermissionSet",

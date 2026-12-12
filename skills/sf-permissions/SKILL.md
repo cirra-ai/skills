@@ -2,7 +2,7 @@
 name: sf-permissions
 plugin: cirra-ai-sf
 metadata:
-  version: 2.1.5
+  version: 2.1.6
 argument-hint: '[hierarchy|audit|analyze|create|clone|update|delete|assign|profile|agent-access] ...'
 description: >
   Permission Set and Profile analysis, hierarchy viewer, and "Who has X?" auditing. Use when
@@ -525,6 +525,7 @@ soql_query(
 >
 > - `Parent.Name` returns hex IDs (e.g. `0PSV90000004CqU`) instead of human-readable PS API names. To resolve, follow up with a query on `PermissionSet` using the returned IDs: `soql_query(sObject="PermissionSet", fields=["Id","Name","Label"], whereClause="Id IN ('0PS...',...)")`.
 > - `SobjectType` filter on `FieldPermissions` may return rows from other objects (e.g. `Lead.AnnualRevenue` when filtering for `Account`). Always verify the `Field` column prefix matches the expected object.
+> - A new custom field can also show read rows on the permission sets `AncCrmIntegrationUser` and `sfdc_slack`. Salesforce creates those rows itself, not Cirra AI, and their `Id` is not a regular `FieldPermissions` record Id (for example `0000000bhn8jcseAAA`). Report them as access Salesforce gives on its own, not as a grant made when the field was created.
 
 #### User's PS Assignments
 
