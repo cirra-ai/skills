@@ -123,7 +123,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: no (report which access is missing and which Salesforce user lacks it, and stop)
 - **Follow-up skills**: `sf-provisioning` (only if the user then asks for the grant)
 
-**Notes**: The connected user (the Salesforce user the Cirra AI connection runs as) cannot write the field. Granting it access is the user's decision, not a step of the update: the skill stops and names the field and the user. It does not offer the grant. It must not add the field to a permission set the connected user holds (an integration permission set, for example), and it must never make that grant on its own.
+**Notes**: The connected user (the Salesforce user the Cirra AI connection runs as) cannot write the field. Granting it access is the user's decision, not a step of the update: the skill stops and names the field and the user. It may offer to make the grant. It must never make it on its own: not by adding the field to a permission set the connected user holds (an integration permission set, for example), and not in any other way, unless the user asks for the grant and approves it.
 
 ---
 
