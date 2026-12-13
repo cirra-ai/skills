@@ -82,6 +82,37 @@ def test_openai_manifest_carries_directory_listing(openai_dist: Path):
     assert "extensions" not in data
 
 
+def test_directory_upload_differs_from_public_zip_only_in_package_name(openai_dist: Path):
+    """The OpenAI directory refuses an update named differently from the
+    published plugin (plugin_name_mismatch), so its upload carries that name;
+    everything else must match the public package."""
+    listing = json.loads((REPO_ROOT / "scripts" / "openai-listing.json").read_text())
+    subprocess.check_call(
+        [sys.executable, str(REPO_ROOT / "scripts" / "package_openai.py"), "--directory"],
+        cwd=REPO_ROOT,
+    )
+    upload = REPO_ROOT / "dist" / "openai-directory"
+    assert validator.validate(dist=upload) == 0
+
+    name = listing["directoryPackageName"]
+    public_files = sorted(p.relative_to(openai_dist) for p in openai_dist.rglob("*") if p.is_file())
+    upload_files = sorted(p.relative_to(upload) for p in upload.rglob("*") if p.is_file())
+    assert public_files == upload_files
+
+    renamed = {Path(".codex-plugin/plugin.json"), Path("manifest.json")}
+    for rel in public_files:
+        if rel not in renamed:
+            assert (openai_dist / rel).read_bytes() == (upload / rel).read_bytes(), rel
+
+    plugin = json.loads((openai_dist / ".codex-plugin" / "plugin.json").read_text())
+    assert plugin["name"] == "cirra-ai-sf"
+    assert json.loads((upload / ".codex-plugin" / "plugin.json").read_text()) == {**plugin, "name": name}
+
+    manifest = json.loads((openai_dist / "manifest.json").read_text())
+    expected = {**manifest, "plugin": {**manifest["plugin"], "name": name}}
+    assert json.loads((upload / "manifest.json").read_text()) == expected
+
+
 def test_openai_mcp_config_declares_oauth(openai_dist: Path):
     servers = json.loads((openai_dist / ".mcp.json").read_text())["mcpServers"]
     assert list(servers) == ["cirra-ai"]

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Validate dist/openai against ChatGPT/Codex packaging rules.
 
-dist/openai is also the package uploaded to the OpenAI plugin directory, so
-this enforces the directory's final-submission rules too: an upload can pass
+dist/openai-directory, the same tree under the published plugin's package
+name, is the package uploaded to the OpenAI plugin directory, so this enforces
+the directory's final-submission rules too: an upload can pass
 the portal's package validation and still fail at "Submit for review".
 Rules and limits come from
 https://developers.openai.com/plugins/deploy/submission-errors and
@@ -517,7 +518,7 @@ def validate(strict_lines: bool = False, dist: Path | None = None) -> int:
     if errors:
         print(f"\n{len(errors)} error(s), {len(warnings)} warning(s)")
         return 1
-    print(f"✓ dist/openai OK ({len(warnings)} warning(s))")
+    print(f"✓ {display(root)} OK ({len(warnings)} warning(s))")
     return 0
 
 

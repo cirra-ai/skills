@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build a ChatGPT / Codex plugin tree under dist/openai/ from skills/.
 
-The same tree is the ChatGPT Work / Codex manual-install zip and the package
-uploaded to the OpenAI plugin directory. Listing text, links and the MCP
-server's OAuth settings come from scripts/openai-listing.json.
+The same tree is the ChatGPT Work / Codex manual-install zip. With
+--directory it is built under dist/openai-directory/ instead, named after the
+published plugin in the OpenAI plugin directory: that is the package uploaded
+there. Listing text, links, the directory package name and the MCP server's
+OAuth settings come from scripts/openai-listing.json.
 
 Produces:
   dist/openai/
@@ -44,6 +46,11 @@ LOGO = "icon-large.png"
 SMALL_ICON = "icon-small.png"
 OUT_DIR = REPO_ROOT / "dist" / "openai"
 PLUGIN_NAME = "cirra-ai-sf"
+# The package uploaded to the OpenAI plugin directory. An update must carry
+# the published plugin's name (upload check plugin_name_mismatch), which
+# OpenAI assigned, so that build differs from dist/openai in name only.
+# https://developers.openai.com/plugins/deploy/submission-errors#zip-upload-errors-and-warnings
+DIRECTORY_OUT_DIR = REPO_ROOT / "dist" / "openai-directory"
 PLUGIN_VERSION_PATH = REPO_ROOT / "plugins" / "cirra-ai-sf" / ".claude-plugin" / "plugin.json"
 
 
@@ -264,31 +271,31 @@ def plugin_version() -> str:
     return data.get("version", "0.0.0")
 
 
-def build() -> dict:
+def build(out_dir: Path = OUT_DIR, plugin_name: str = PLUGIN_NAME) -> dict:
     config = load_config()
     listing = load_listing()
     excludes_always = list(config.get("exclude_always", []))
     excludes_by_skill = config.get("exclude_by_skill", {})
 
-    if OUT_DIR.exists():
-        shutil.rmtree(OUT_DIR)
-    OUT_DIR.mkdir(parents=True)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
 
     # Plugin root assets / manifests
-    (OUT_DIR / "assets").mkdir()
+    (out_dir / "assets").mkdir()
     for icon in (LOGO, SMALL_ICON):
-        shutil.copy2(SHARED_ASSETS / icon, OUT_DIR / "assets" / icon)
-    shutil.copy2(REPO_ROOT / "LICENSE", OUT_DIR / "LICENSE")
+        shutil.copy2(SHARED_ASSETS / icon, out_dir / "assets" / icon)
+    shutil.copy2(REPO_ROOT / "LICENSE", out_dir / "LICENSE")
 
     version = plugin_version()
-    codex_dir = OUT_DIR / ".codex-plugin"
+    codex_dir = out_dir / ".codex-plugin"
     codex_dir.mkdir()
     # Codex format: the listing goes in the root "interface". Review cases,
     # release notes and country targeting are left out on purpose: an upload
     # that omits them keeps the values saved in the plugin submission portal.
     # https://developers.openai.com/plugins/deploy/submission#automatically-provide-submission-and-review-information
     plugin_json = {
-        "name": PLUGIN_NAME,
+        "name": plugin_name,
         "version": version,
         "description": listing["description"],
         "author": {"name": "Cirra AI", "email": "info@cirra.ai", "url": "https://github.com/cirra-ai"},
@@ -318,9 +325,9 @@ def build() -> dict:
             }
         }
     }
-    (OUT_DIR / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n")
+    (out_dir / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n")
 
-    skills_out = OUT_DIR / "skills"
+    skills_out = out_dir / "skills"
     skills_out.mkdir()
     manifest_skills: dict = {}
 
@@ -368,10 +375,10 @@ def build() -> dict:
     manifest = {
         "formatVersion": 1,
         "sourceCommit": git_source_commit(),
-        "plugin": {"name": PLUGIN_NAME, "version": version},
+        "plugin": {"name": plugin_name, "version": version},
         "skills": manifest_skills,
     }
-    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 
@@ -381,6 +388,12 @@ def main() -> None:
         "--assemble",
         action="store_true",
         help="Run assemble.sh + sync shared assets before packaging",
+    )
+    parser.add_argument(
+        "--directory",
+        action="store_true",
+        help="Build the OpenAI plugin directory upload (dist/openai-directory) "
+        "under the published plugin's package name",
     )
     args = parser.parse_args()
     if args.assemble:
@@ -393,9 +406,13 @@ def main() -> None:
                 assets.mkdir(exist_ok=True)
                 shutil.copy2(icon, assets / "icon.svg")
 
-    print("=== Packaging OpenAI / ChatGPT plugin ===")
-    build()
-    print(f"Output: {OUT_DIR}")
+    if args.directory:
+        out_dir, plugin_name = DIRECTORY_OUT_DIR, load_listing()["directoryPackageName"]
+    else:
+        out_dir, plugin_name = OUT_DIR, PLUGIN_NAME
+    print(f"=== Packaging OpenAI / ChatGPT plugin ({plugin_name}) ===")
+    build(out_dir, plugin_name)
+    print(f"Output: {out_dir}")
 
 
 if __name__ == "__main__":

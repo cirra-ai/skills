@@ -1,4 +1,5 @@
 {
+  "directoryPackageName": "app-69b49f00fa588191a42cea6cce1d4519",
   "description": "Salesforce admin skills and the Cirra AI MCP Server for ChatGPT and Codex.",
   "interface": {
     "displayName": "Cirra AI",
