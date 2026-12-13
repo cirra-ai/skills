@@ -55,16 +55,105 @@ def test_openai_skills_have_minimal_frontmatter(openai_dist: Path):
         assert "argument-hint" not in keys
 
 
-def test_openai_skills_ship_svg_icon_and_openai_yaml(openai_dist: Path):
+def test_openai_skills_ship_logo_and_openai_yaml(openai_dist: Path):
+    logo = (REPO_ROOT / "shared" / "assets" / "icon-small.png").read_bytes()
     for skill_dir in (openai_dist / "skills").iterdir():
         if not skill_dir.is_dir():
             continue
-        assert (skill_dir / "assets" / "icon.svg").is_file()
-        assert (skill_dir / "agents" / "openai.yaml").is_file()
+        assert (skill_dir / "assets" / "icon-small.png").read_bytes() == logo
+        yaml_text = (skill_dir / "agents" / "openai.yaml").read_text()
+        assert 'icon_small: "./assets/icon-small.png"' in yaml_text
+        assert 'icon_large: "./assets/icon-small.png"' in yaml_text
         assert not (skill_dir / "README.md").exists()
         assert not (skill_dir / "tests").exists()
         assert not (skill_dir / "assets" / "icon-large.png").exists()
-        assert not (skill_dir / "assets" / "icon-small.png").exists()
+        assert not (skill_dir / "assets" / "icon.svg").exists()
+
+
+def test_openai_manifest_carries_directory_listing(openai_dist: Path):
+    listing = json.loads((REPO_ROOT / "scripts" / "openai-listing.json").read_text())
+    data = json.loads((openai_dist / ".codex-plugin" / "plugin.json").read_text())
+    for field, value in listing["interface"].items():
+        assert data["interface"][field] == value, field
+    assert data["interface"]["logo"] == "./assets/icon-large.png"
+    assert data["interface"]["composerIcon"] == "./assets/icon-small.png"
+    assert (openai_dist / "assets" / "icon-large.png").is_file()
+    # Left out so an upload keeps the review cases and notes saved in the portal.
+    assert "extensions" not in data
+
+
+def test_openai_mcp_config_declares_oauth(openai_dist: Path):
+    servers = json.loads((openai_dist / ".mcp.json").read_text())["mcpServers"]
+    assert list(servers) == ["cirra-ai"]
+    server = servers["cirra-ai"]
+    assert server["url"] == "https://mcp.cirra.ai/mcp"
+    auth = server["extensions"]["com.openai"]["auth"]
+    assert auth["type"] == "oauth"
+    assert auth["client"] == {"mode": "cimd"}
+    assert validator.check_mcp_manifest({"mcpServers": servers}) == []
+
+
+def test_validator_rejects_listing_over_directory_limits(openai_dist: Path, tmp_path: Path):
+    clone = tmp_path / "openai"
+    shutil.copytree(openai_dist, clone)
+    manifest = clone / ".codex-plugin" / "plugin.json"
+    data = json.loads(manifest.read_text())
+    data["interface"]["shortDescription"] = "Salesforce admin skills powered by Cirra AI"
+    del data["interface"]["privacyPolicyURL"]
+    manifest.write_text(json.dumps(data))
+    errors = validator.check_plugin_manifest(data, clone)
+    assert any("shortDescription is 43 characters" in e for e in errors)
+    assert any("privacyPolicyURL" in e for e in errors)
+    assert validator.validate(dist=clone) == 1
+
+
+@pytest.mark.parametrize(
+    ("auth", "expected"),
+    [
+        (None, "auth is required"),
+        ({"type": "api_key"}, "auth.type must be one of"),
+        (
+            {"type": "oauth", "authorizationUrl": "https://x.test/a", "tokenUrl": "https://x.test/t", "client": {"mode": "dcr"}},
+            "registrationUrl is required",
+        ),
+        (
+            {"type": "oauth", "authorizationUrl": "https://x.test/a", "tokenUrl": "https://x.test/t", "client": {"mode": "provided"}},
+            "clientId is required",
+        ),
+        (
+            {
+                "type": "oauth",
+                "authorizationUrl": "https://x.test/a",
+                "tokenUrl": "https://x.test/t",
+                "client": {"mode": "cimd", "clientId": "x"},
+            },
+            "must contain only mode",
+        ),
+        (
+            {"type": "oauth", "authorizationUrl": "http://x.test/a", "tokenUrl": "https://x.test/t", "client": {"mode": "cimd"}},
+            "authorizationUrl must be an HTTPS URL",
+        ),
+    ],
+)
+def test_validator_mcp_auth_rules(auth, expected):
+    server = {"type": "http", "url": "https://x.test/mcp"}
+    if auth is not None:
+        server["extensions"] = {"com.openai": {"auth": auth}}
+    errors = validator.check_mcp_manifest({"mcpServers": {"x": server}})
+    assert any(expected in e for e in errors), errors
+
+
+def test_validator_requires_exactly_one_mcp_server():
+    server = {"url": "https://x.test/mcp", "extensions": {"com.openai": {"auth": {"type": "none"}}}}
+    assert validator.check_mcp_manifest({"mcpServers": {"a": server}}) == []
+    assert validator.check_mcp_manifest({"mcpServers": {"a": server, "b": server}})
+
+
+def test_logo_files_meet_directory_image_rules():
+    for name in ("icon-large.png", "icon-small.png"):
+        width, height = validator.image_dimensions(REPO_ROOT / "shared" / "assets" / name)
+        assert width == height
+        assert 48 <= width <= 4096
 
 
 def test_packaged_skills_include_files_the_instructions_name(openai_dist: Path):
@@ -119,9 +208,10 @@ def test_forbidden_leftovers_catch_icons_under_assets(tmp_path: Path):
     (skill / "README.md").write_text("readme")
     (skill / "tests").mkdir()
     found = set(validator.forbidden_leftovers(skill))
+    # icon-small.png is the logo every packaged skill ships.
     assert found == {
         "assets/icon-large.png",
-        "assets/icon-small.png",
+        "assets/icon.svg",
         "README.md",
         "tests",
     }

@@ -21,8 +21,11 @@ exclude_always:
   - .ruff_cache
   - "*.pyc"
   - .DS_Store
+  # Logo files: packaging injects shared/assets/icon-small.png into every skill.
+  # icon.svg is a placeholder, not the Cirra AI logo.
   - icon-large.png
   - icon-small.png
+  - icon.svg
 
 # Extra excludes for skills that previously failed ChatGPT ingest.
 exclude_by_skill:

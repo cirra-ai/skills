@@ -17,7 +17,8 @@ if [[ ! -f "$REPO_ROOT/shared/assets/icon.svg" ]]; then
   exit 1
 fi
 
-# Copy icon.svg into each skill (source tree convenience; packaging also injects it)
+# Copy icon.svg into each skill: source agents/openai.yaml files point at it.
+# The OpenAI package itself ships the PNG logo instead (see package_openai.py).
 for skill_dir in "$REPO_ROOT"/skills/*/; do
   [[ -f "$skill_dir/SKILL.md" ]] || continue
   mkdir -p "$skill_dir/assets"

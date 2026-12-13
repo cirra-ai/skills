@@ -89,6 +89,17 @@ These have broken published skills. Verify every one before pushing a skill chan
 
 Do not install the raw `skills/` tree into ChatGPT/Codex — use the OpenAI zip from [skills.cirra.ai](https://skills.cirra.ai/).
 
+### OpenAI plugin directory listing
+
+The same `cirra-ai-sf-openai.zip` is the package uploaded to the public **Cirra AI** listing in the OpenAI plugin directory (the [plugin submission portal](https://platform.openai.com/plugins)). That upload sets the listing text, links, logo and bundled skills, so they are defined here:
+
+- `scripts/openai-listing.json` — listing text and links (`interface`) and the MCP server's URL and OAuth settings. The server entry needs `extensions["com.openai"].auth` ([Configure authentication for submission](https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission)). It uses `client.mode: "cimd"` because ChatGPT identifies itself to `mcp.cirra.ai` with a Client ID Metadata Document.
+- The logo is `shared/assets/icon-large.png`; the composer icon and every skill's icon are `shared/assets/icon-small.png`. `shared/assets/icon.svg` is a placeholder and does not ship.
+- Review test cases, release notes and country targeting are not in the package. An upload that omits them keeps the values saved in the portal ([field reference](https://developers.openai.com/plugins/deploy/submission#automatically-provide-submission-and-review-information)); release notes are entered there for each version.
+- `scripts/validate_openai_dist.py` enforces the directory's final-submission limits ([Plugin submission errors](https://developers.openai.com/plugins/deploy/submission-errors)), such as 30 characters for the display name and subtitle and 1,024 for a skill description, so CI fails before the portal does.
+
+MCP tool changes do not need a new package: OpenAI rescans the live server and updates tool definitions on its own. A new package version is needed only for listing or skill changes ([How published MCP metadata versions work](https://developers.openai.com/plugins/deploy/app-review#how-published-mcp-metadata-versions-work)).
+
 ## Before every push
 
 Run the gates and fix any issues:
