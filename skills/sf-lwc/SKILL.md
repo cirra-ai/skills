@@ -3,7 +3,7 @@ name: sf-lwc
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {ComponentName} ...'
 metadata:
-  version: 2.0.8
+  version: 2.0.9
 description: >
   Lightning Web Components development with PICKLES architecture methodology, component
   scaffolding, wire service patterns, event handling, Apex integration, GraphQL support,
@@ -26,10 +26,14 @@ Parse `$ARGUMENTS` to determine which workflow to run:
 | `validate`, review, score           | [Validate LWC](#validate-lwc-workflow) |
 | _(no argument or unclear)_          | Ask the user (see below)               |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Create** — scaffold a new Lightning Web Component\n2. **Update** — fetch, modify, validate, and redeploy\n3. **Validate** — score an existing LWC")
+```text
+What would you like to do?
+
+1. **Create** — scaffold a new Lightning Web Component
+2. **Update** — fetch, modify, validate, and redeploy
+3. **Validate** — score an existing LWC
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
@@ -90,7 +94,7 @@ Create a new Lightning Web Component following PICKLES architecture and Spring '
 
 ### 1. Gather requirements
 
-Use AskUserQuestion to collect:
+Ask the user in the conversation for:
 
 - **Component purpose**: one sentence description
 - **Target placement**: App Page, Record Page, Home Page, or Flow Screen

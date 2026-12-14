@@ -138,6 +138,20 @@ def test_validator_rejects_listing_over_directory_limits(openai_dist: Path, tmp_
     assert validator.validate(dist=clone) == 1
 
 
+def test_packaged_skills_name_no_claude_only_tools(openai_dist: Path):
+    for skill_dir in (openai_dist / "skills").iterdir():
+        assert validator.claude_only_tool_mentions(skill_dir) == [], skill_dir.name
+
+
+def test_validator_rejects_claude_only_tool(openai_dist: Path, tmp_path: Path, capsys):
+    clone = tmp_path / "openai"
+    shutil.copytree(openai_dist, clone)
+    skill_md = clone / "skills" / "sf-flow" / "SKILL.md"
+    skill_md.write_text(skill_md.read_text() + "\nUse AskUserQuestion to pick one.\n")
+    assert validator.validate(dist=clone) == 1
+    assert "names a Claude-only tool (SKILL.md:" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("auth", "expected"),
     [

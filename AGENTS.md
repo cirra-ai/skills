@@ -79,6 +79,12 @@ These have broken published skills. Verify every one before pushing a skill chan
    For an example that shows a wrong call on purpose, put `mcp-signatures: allow` in an HTML
    comment on the line above it.
 
+7. **Ask the user in the conversation; never name a Claude-only tool such as `AskUserQuestion`.**
+   The skills also ship to ChatGPT and Codex, which have no such tool. Write "ask the user in
+   the conversation" and put the question in a `text` block. **Enforced** for the OpenAI package:
+   `scripts/validate_openai_dist.py` (run by `scripts/package-openai.sh`) fails on a packaged
+   skill that names one.
+
 ## Client distributions
 
 - `plugins/cirra-ai-sf/` — Claude Code / Cowork plugin (committed mirror; do not hand-edit, except its `evals/` cases).

@@ -36,6 +36,10 @@ UNSUPPORTED_FM_KEYS = {"plugin", "argument-hint", "hooks", "metadata"}
 SKILL_ICON = "icon-small.png"
 FORBIDDEN_FILE_NAMES = frozenset({"README.md", "icon-large.png", "icon.svg"})
 FORBIDDEN_DIR_NAMES = frozenset({"tests", "fixtures"})
+# Tools that exist only in Claude. A skill that tells the model to call one
+# sends ChatGPT and Codex after a tool they don't have; skills ask the user
+# in the conversation instead.
+CLAUDE_ONLY_TOOLS = ("AskUserQuestion",)
 
 # --- OpenAI plugin directory rules (see module docstring for sources) -------
 PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -347,6 +351,17 @@ def dir_size(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
+def claude_only_tool_mentions(skill_dir: Path) -> list[str]:
+    """`file:line: tool` for each Claude-only tool named in a skill's Markdown."""
+    found = []
+    for path in sorted(skill_dir.rglob("*.md")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for tool in CLAUDE_ONLY_TOOLS:
+                if tool in line:
+                    found.append(f"{path.relative_to(skill_dir)}:{number}: {tool}")
+    return found
+
+
 def forbidden_leftovers(skill_dir: Path) -> list[str]:
     """Return paths that must not ship, at any depth under the skill.
 
@@ -504,6 +519,9 @@ def validate(strict_lines: bool = False, dist: Path | None = None) -> int:
 
             for leftover in forbidden_leftovers(skill_dir):
                 errors.append(f"{rel}: must not include {leftover}")
+
+            for mention in claude_only_tool_mentions(skill_dir):
+                errors.append(f"{rel}: names a Claude-only tool ({mention}); ask the user in the conversation instead")
 
             # Manifest entry
             skills_meta = manifest.get("skills") or {}

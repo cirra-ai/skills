@@ -2,7 +2,7 @@
 name: sf-permissions
 plugin: cirra-ai-sf
 metadata:
-  version: 2.1.6
+  version: 2.1.7
 argument-hint: '[hierarchy|audit|analyze|create|clone|update|delete|assign|profile|agent-access] ...'
 description: >
   Permission Set and Profile analysis, hierarchy viewer, and "Who has X?" auditing. Use when
@@ -54,10 +54,21 @@ Parse `$ARGUMENTS` to determine which workflow to run:
 | `agent-access`, `agentforce`                                             | Agent Access Permissions |
 | _(no argument or unclear)_                                               | Ask the user (see below) |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Hierarchy** — visualize all Permission Sets and Permission Set Groups as structured trees\n2. **Audit** — identify security risks: overly broad permissions, orphaned PS, outdated PSGs\n3. **Analyze** — find who has a specific permission, list a user's permissions, or debug access issues\n4. **Create** — create a new Permission Set with object/field/system permissions\n5. **Clone** — clone an existing Permission Set or Permission Set Group\n6. **Update** — modify permissions on an existing Permission Set\n7. **Delete** — remove a Permission Set or Permission Set Group\n8. **Assign** — assign or remove Permission Sets for users\n9. **Profile** — inspect, change, or clone a Profile\n10. **Agent access** — query and manage Agentforce agent access permissions")
+```text
+What would you like to do?
+
+1. **Hierarchy** — visualize all Permission Sets and Permission Set Groups as structured trees
+2. **Audit** — identify security risks: overly broad permissions, orphaned PS, outdated PSGs
+3. **Analyze** — find who has a specific permission, list a user's permissions, or debug access issues
+4. **Create** — create a new Permission Set with object/field/system permissions
+5. **Clone** — clone an existing Permission Set or Permission Set Group
+6. **Update** — modify permissions on an existing Permission Set
+7. **Delete** — remove a Permission Set or Permission Set Group
+8. **Assign** — assign or remove Permission Sets for users
+9. **Profile** — inspect, change, or clone a Profile
+10. **Agent access** — query and manage Agentforce agent access permissions
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
