@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "bulk_dml",
-      "description": "Insert, update, upsert, delete, or hard-delete large Salesforce record sets via Bulk API 2.0 ingest jobs. Use this instead of sobject_dml when processing more than ~200 records. Pass `records`/`recordIds` to upload inline, or omit them to open a job so the user can upload a CSV from an in-chat control or a simple upload page (the file never goes through the chat). To update every record that matches a filter, pass `whereClause` and `set` instead of records: the first call only counts the matches, and the update runs when you call again with that count in `expectedCount`. The tool waits a limited time (at most 90 seconds) for the job to finish; if it is still running it returns a jobId you can pass back to wait or abort. An update by filter of more than 10,000 records returns an update job id (`buw_\u2026`): Cirra AI sends its records to Salesforce on its own until all are sent; call with that jobId to see how far it got and its results.",
+      "description": "Insert, update, upsert, delete, or hard-delete large Salesforce record sets via Bulk API 2.0 ingest jobs. Use this instead of sobject_dml when processing more than ~200 records. Pass `records`/`recordIds` to upload inline, or omit them to open a job so the user can upload a CSV from an in-chat control or a simple upload page (the file never goes through the chat). To update every record that matches a filter, pass `whereClause` and `set` instead of records: the first call only counts the matches, and the update runs when you call again with that count in `expectedCount`. The tool waits a limited time (at most 90 seconds) for the job to finish; if it is still running it returns a jobId you can pass back to wait, or pass to job_abort with kind `bulk_dml` to cancel. An update by filter of more than 10,000 records returns an update job id (`buw_\u2026`): Cirra AI sends its records to Salesforce on its own until all are sent; call with that jobId to see how far it got and its results.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -42,11 +42,11 @@
           },
           "jobId": {
             "type": "string",
-            "description": "Existing ingest job ID, Cirra CSV upload handle (`bih_\u2026`), or update job (`buw_\u2026`) of an update by filter of more than 10,000 records. Pass this to wait for a previously submitted job or to abort it. An update job keeps sending its records to Salesforce on its own; call with it to see how far it got, until the result no longer has `timedOut: true`. When set, `records` are ignored. If the handle is still waiting for a CSV, the response repeats the upload URL instead of creating a Salesforce job."
+            "description": "Existing ingest job ID, Cirra CSV upload handle (`bih_\u2026`), or update job (`buw_\u2026`) of an update by filter of more than 10,000 records. Pass this to wait for a previously submitted job. An update job keeps sending its records to Salesforce on its own; call with it to see how far it got, until the result no longer has `timedOut: true`. When set, `records` are ignored. If the handle is still waiting for a CSV, the response repeats the upload URL instead of creating a Salesforce job."
           },
           "abort": {
             "type": "boolean",
-            "description": "When true, abort the job identified by `jobId`. For an update job (`buw_\u2026`) this stops sending and aborts its unfinished Salesforce jobs; changes already made stay. Requires `jobId`."
+            "description": "Use job_abort with kind `bulk_dml` instead. When true, abort the job identified by `jobId`. For an update job (`buw_\u2026`) this stops sending and aborts its unfinished Salesforce jobs; changes already made stay. Requires `jobId`."
           },
           "whereClause": {
             "type": "string",
@@ -265,7 +265,16 @@
             "description": "General usage instructions for the Cirra AI MCP server. Read carefully before calling other tools."
           },
           "account": {
-            "description": "Cirra AI account info (user name, team, role, dashboard URL, and \u2014 for admins/personal accounts \u2014 subscription and credit details), or an explanatory string when the account info is unavailable"
+            "description": "Cirra AI account info (user name, team, role, dashboard URL, and \u2014 for admins/personal accounts \u2014 subscription and credit details), or an explanatory string when the account info is unavailable",
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "teams": {
             "type": "object",
@@ -291,7 +300,16 @@
             "description": "The current and available Salesforce connections for the selected team",
             "properties": {
               "current": {
-                "description": "Details of the currently selected Salesforce connection (username, org name/type, base URLs, status, capabilities), or null when none is connected. Its status (for example active, expired, unknown or api_disabled) is the same value salesforceConnections.available reports for that connection"
+                "description": "Details of the currently selected Salesforce connection (username, org name/type, base URLs, status, capabilities), or null when none is connected. Its status (for example active, expired, unknown or api_disabled) is the same value salesforceConnections.available reports for that connection",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "available": {
                 "type": "array",
