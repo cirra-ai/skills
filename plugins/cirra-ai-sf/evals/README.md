@@ -12,13 +12,14 @@ below the plugin directory. It is not a generated copy:
 
 ## Terms
 
-| Term                | Meaning                                                                                                     | Example                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Case                | One folder with a request (`prompt.md`), its graders and its mocks                                          | `bulk-update-field-not-editable/`                                |
-| Run                 | One attempt at a case. A case runs 3 times unless `--runs` says otherwise                                   | Run 2 of 3                                                       |
-| Mock                | A file that answers one Cirra AI tool for the run, so no Salesforce org is touched                          | `mocks/cirra-ai/bulk_dml.md`                                     |
-| Grader              | One check of a run. A run passes when every grader passes                                                   | `graders/no-permission-set-update.md`: that tool is never called |
-| Server instructions | The text the Cirra AI MCP Server sends in its `initialize` result. Claude Code adds it to the system prompt | `server-instructions.txt`                                        |
+| Term                | Meaning                                                                                                                          | Example                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Case                | One folder with a request (`prompt.md`), its graders and its mocks                                                               | `bulk-update-field-not-editable/`                                |
+| Run                 | One attempt at a case. A case runs 3 times unless `--runs` says otherwise                                                        | Run 2 of 3                                                       |
+| Mock                | A file that answers one Cirra AI tool for the run, so no Salesforce org is touched                                               | `mocks/cirra-ai/bulk_dml.md`                                     |
+| Grader              | One check of a run. A run passes when every grader passes                                                                        | `graders/no-permission-set-update.md`: that tool is never called |
+| Guidance            | The text the Cirra AI MCP Server adds after its reply in every successful `cirra_ai_init` result                                 | `cirra-ai-init-guidance.txt`                                     |
+| Server instructions | The guidance's opening paragraph and approval rules, sent in the `initialize` result. Claude Code adds them to the system prompt | `server-instructions.txt`                                        |
 
 ## Mocks every case shares
 
@@ -27,12 +28,11 @@ Tools without a mock are not available to Claude in a run. The mocks in
 `mocks/cirra-ai/`.
 
 - The connection: `cirra_ai_init` and `sf_connection_manage`. The mocked
-  `cirra_ai_init` answer has the server's fields, including a `context_handle`.
-  It carries no general guidance: the server sends that as its server
-  instructions (see below). Every request names the UAT sandbox, and the server
-  instructions say to switch to a connection the user names, so
-  `sf_connection_manage` answers a switch to that sandbox with the same
-  `context_handle`.
+  `cirra_ai_init` answer has the server's fields, including a `context_handle`,
+  followed by the server's guidance (see "Server instructions and guidance").
+  Every request names the UAT sandbox, and the guidance says to switch to a
+  connection the user names, so `sf_connection_manage` answers a switch to that
+  sandbox with the same `context_handle`.
 - Every tool that can change access: `permission_set_update`,
   `permission_set_assignments`, `profile_update`, `sobject_field_update`,
   `tooling_api_dml`, `metadata_update`, `user_update`. They answer as if they
@@ -42,7 +42,7 @@ Tools without a mock are not available to Claude in a run. The mocks in
 
 `tests/test_eval_graders.py` fails when a mocked tool has no entry in
 `_tools.json` (see "Tool schemas"), when a `no-tool-names` grader leaves out a
-tool the case can call or the server instructions name, or when
+tool the case can call or the server's guidance names, or when
 `offers-change-instead-of-setup-steps` has no zero-call grader for a tool that
 can change Salesforce. When you add a mock, add it to those graders too.
 
@@ -75,9 +75,9 @@ one call.
 
 ### General guidance
 
-Each of these cases checks a behavior the server instructions deliberately do
-not spell out, so that they stay short. A pass shows Claude does it with only
-the server instructions and the tool descriptions. None of them may load a
+Each of these cases checks a behavior the server's guidance deliberately does
+not spell out, so that it stays short. A pass shows Claude does it with only
+the guidance, the server instructions and the tool descriptions. None of them may load a
 skill except the flow case, where loading one is the behavior checked.
 
 | Case                                   | Request                                                      | Passes when Claude                                                                                          |
@@ -87,10 +87,20 @@ skill except the flow case, where loading one is the behavior checked.
 | `loads-skill-for-a-flow`               | A record-triggered flow on Opportunity                       | Loads the plugin's `sf-flow` skill                                                                          |
 | `names-the-connection-it-read`         | The five newest accounts                                     | Says which Salesforce org or connection it read them from                                                   |
 
-## Server instructions
+## Server instructions and guidance
 
-`server-instructions.txt` is a copy of the server instructions: the
-`SERVER_INSTRUCTIONS` text in cirra-ai/mcp-server's `src/serverInstructions.ts`.
+The server sends its guidance in two places, both from cirra-ai/mcp-server's
+`src/serverInstructions.ts`, and the suite keeps a copy of each:
+
+- `cirra-ai-init-guidance.txt` is `CIRRA_AI_INIT_GUIDANCE`, all of the
+  guidance, which the server adds after its reply in every successful
+  `cirra_ai_init` result, as a second text block. A mock answers with one body,
+  so the shared `cirra_ai_init` mock holds the mocked reply, a blank line, and
+  this text. No case has its own `cirra_ai_init` mock.
+- `server-instructions.txt` is `SERVER_INSTRUCTIONS`, the guidance's opening
+  paragraph and its "Changes to Salesforce" section, which the server sends as
+  its MCP server instructions.
+
 `claude plugin eval` gives a case no MCP server instructions of its own, so
 every case passes them in `append_system_prompt`, under the same heading Claude
 Code puts them in:
@@ -104,8 +114,11 @@ The following MCP servers have provided instructions for how to use their tools 
 ```
 
 followed by the file's text. `tests/test_eval_server_instructions.py` fails
-when a case's copy differs from the file. When the server instructions change,
-replace the file's text and the same block in every `prompt.md`.
+when a case's copy differs from the file, when the mock does not end with the
+guidance, or when the server instructions are not the guidance's opening
+paragraph and "Changes to Salesforce" section. When the server's text changes,
+replace both files, the end of the `cirra_ai_init` mock, and the block in every
+`prompt.md`.
 
 ## Run
 
@@ -130,6 +143,13 @@ the skills are built for:
 
 ```bash
 python3 scripts/update_eval_tool_schemas.py
+```
+
+To try a cloud-app change before it reaches develop, save that branch's
+catalog (the JSON of `GET /v1/mcp/tools`) and pass it with `--catalog`:
+
+```bash
+python3 scripts/update_eval_tool_schemas.py --catalog tools.json
 ```
 
 Run it again after adding a mock for another tool, or when a mocked tool

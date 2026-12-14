@@ -7,7 +7,7 @@ tools by name does not follow on its own. These tests fail when:
 - a mocked tool has no entry in `mocks/cirra-ai/_tools.json`, so Claude would
   see it without its real description and input schema;
 - the `no-tool-names` grader leaves out a tool the case can call, or a tool
-  the server instructions name;
+  the server's guidance names (the server instructions are part of it);
 - a case that must change nothing has no zero-call grader for a tool that can
   change Salesforce.
 
@@ -28,7 +28,7 @@ SERVER = "cirra-ai"
 TOOL_PREFIX = "mcp__plugin_cirra-ai-sf_cirra-ai__"
 CASES = sorted(p.parent for p in EVALS.glob("*/prompt.md"))
 
-# Names in the server instructions that are parameters, not tools.
+# Names in the server's guidance that are parameters, not tools.
 INSTRUCTION_PARAMETERS = {"cirra_ai_team", "context_handle", "sf_user"}
 
 # Cases whose request must not change Salesforce.
@@ -94,8 +94,11 @@ def test_every_mocked_tool_has_its_schema(case: Path):
 )
 def test_no_tool_names_grader_lists_every_tool(case: Path):
     pattern = re.compile(read_frontmatter(case / "graders" / "no-tool-names.md")[0]["pattern"])
-    instructions = (EVALS / "server-instructions.txt").read_text(encoding="utf-8")
-    named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", instructions)) - INSTRUCTION_PARAMETERS
+    guidance = "\n".join(
+        (EVALS / name).read_text(encoding="utf-8")
+        for name in ("cirra-ai-init-guidance.txt", "server-instructions.txt")
+    )
+    named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", guidance)) - INSTRUCTION_PARAMETERS
     missing = sorted(name for name in _tools_for(case) | named if not pattern.search(name))
     assert not missing, f"no-tool-names does not match: {missing}"
     assert pattern.search(TOOL_PREFIX + "soql_query"), "no-tool-names does not match a full tool name"

@@ -10,9 +10,12 @@ model under test sees the real descriptions and input schemas.
 Usage:
   python3 scripts/update_eval_tool_schemas.py              # develop catalog
   python3 scripts/update_eval_tool_schemas.py --server prod
+  python3 scripts/update_eval_tool_schemas.py --catalog tools.json
 
 The skills are built for the develop server (CI checks them against it), so
-the suite uses the develop catalog by default.
+the suite uses the develop catalog by default. `--catalog` reads a saved
+catalog instead: the JSON a ``GET /v1/mcp/tools`` request returns, for example
+from a cloud-app branch that has not reached develop yet.
 
 Run it again when a mocked tool's declaration changes on the server, or when a
 case mocks a tool the file does not list yet.
@@ -47,8 +50,13 @@ def mocked_tool_names(evals_dir: Path) -> list[str]:
 def load_catalog(url: str) -> dict[str, dict]:
     with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed https URL
         data = json.load(response)
+    return catalog_by_name(data, url)
+
+
+def catalog_by_name(data: object, source: str) -> dict[str, dict]:
+    """The declarations of a ``GET /v1/mcp/tools`` response, by tool name."""
     if not isinstance(data, list):
-        raise ValueError(f"{url} did not return a list of tools")
+        raise ValueError(f"{source} is not a list of tools")
     return {entry["name"]: entry["declaration"] for entry in data if entry.get("name")}
 
 
@@ -69,7 +77,9 @@ def to_tools_list_entry(declaration: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--server", choices=sorted(CATALOG_URLS), default="develop")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--server", choices=sorted(CATALOG_URLS), default="develop")
+    source.add_argument("--catalog", type=Path, help="a saved GET /v1/mcp/tools response to read instead")
     args = parser.parse_args()
 
     names = mocked_tool_names(EVALS_DIR)
@@ -77,22 +87,22 @@ def main() -> int:
         print(f"No mocks for {SERVER_NAME} under {EVALS_DIR}; nothing to write.", file=sys.stderr)
         return 1
 
-    catalog = load_catalog(CATALOG_URLS[args.server])
+    if args.catalog:
+        source = str(args.catalog)
+        catalog = catalog_by_name(json.loads(args.catalog.read_text(encoding="utf-8")), source)
+    else:
+        source = f"the {args.server} catalog"
+        catalog = load_catalog(CATALOG_URLS[args.server])
     missing = [name for name in names if name not in catalog]
     if missing:
-        print(
-            f"These mocked tools are not in the {args.server} catalog: {', '.join(missing)}",
-            file=sys.stderr,
-        )
+        print(f"These mocked tools are not in {source}: {', '.join(missing)}", file=sys.stderr)
         return 1
 
     out = EVALS_DIR / "mocks" / SERVER_NAME / "_tools.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     tools = [to_tools_list_entry(catalog[name]) for name in names]
     out.write_text(json.dumps({"tools": tools}, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"Wrote {len(tools)} tool schemas from the {args.server} catalog to {out.relative_to(REPO_ROOT)}"
-    )
+    print(f"Wrote {len(tools)} tool schemas from {source} to {out.relative_to(REPO_ROOT)}")
     return 0
 
 
