@@ -1029,6 +1029,84 @@
       }
     },
     {
+      "name": "sf_connection_manage",
+      "description": "Manage connections to Salesforce orgs associated with the user's Cirra AI account. action 'switch' selects a team and/or Salesforce connection for this chat only and does not change the account default. It mints a context_handle when the call has none. When the user names a team or connection, call switch and wait for it to succeed before calling cirra_ai_init, and pass cirra_ai_init the context_handle this action returns: the widget shows the cirra_ai_init result and does not update when this tool runs. action 'set_default' saves a team and/or connection as the default for future chats. Do not call switch or set_default in parallel with cirra_ai_init.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "describe",
+              "add",
+              "remove",
+              "reauthenticate",
+              "switch",
+              "set_default"
+            ],
+            "description": "The action to perform. Options: 'list' (list all connections), 'describe' (provide details of the connection, including org info and current org limits such as data/file storage, daily API request usage, async job slots, etc.), 'add' (add a new connection), 'reauthenticate' (refresh auth for a connection), 'remove' (remove a connection), 'switch' (select the named team and/or connection for this chat only and return a context_handle; call this and wait before cirra_ai_init when the user has named one, then pass that handle to cirra_ai_init), 'set_default' (save the named team and/or connection as the account default for future chats)"
+          },
+          "sf_user": {
+            "type": "string",
+            "description": "(optional) Salesforce username to identify the connection to use. Omit this to use the current connection of the resolved team. Do not pass this for 'list' or 'add'."
+          },
+          "cirra_ai_team": {
+            "type": "string",
+            "description": "(optional) Cirra team ID or name. For 'switch' and 'set_default' this may be passed without sf_user. A different team means that team's current connection; the team this conversation is already on keeps its connection. Use the literal value '__Personal__' for the personal account. For 'describe', 'reauthenticate' and 'remove' it must be passed together with sf_user. Omit it when this call carries the context_handle from cirra_ai_init."
+          },
+          "context_handle": {
+            "type": "string",
+            "description": "(recommended) The conversation context handle returned by cirra_ai_init, or by sf_connection_manage action 'switch' when a team or connection was selected first. Pass that exact value so this call runs against the team and Salesforce connection selected for this conversation. A user with more than one place to work (several Cirra AI teams, or a team and a personal account) must pass either this handle or 'cirra_ai_team' + 'sf_user'; a call with neither is refused."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Manage Salesforce Connections",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Whether the operation succeeded"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable summary of the result"
+          },
+          "result": {
+            "description": "Action-specific payload: connection details object (describe), array of connection objects (list), array of per-environment authorization URL entries with markdown links (add), a single authorization URL entry (reauthenticate), the removed connection (remove), or the selected team and sfUser (switch, set_default)"
+          },
+          "instructions": {
+            "type": "string",
+            "description": "Follow-up instructions for the client, e.g. asking the user to open an authorization URL"
+          },
+          "warning": {
+            "type": "string",
+            "description": "Optional warning about the current connection or result"
+          },
+          "context_handle": {
+            "type": "string",
+            "description": "Returned by action switch. Pass this value as context_handle to cirra_ai_init, and to later tool calls in this conversation."
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
       "name": "sobject_describe",
       "description": "Return basic metadata properties for the specified sObject, as well as a list of fields, relationships and record types.",
       "inputSchema": {
