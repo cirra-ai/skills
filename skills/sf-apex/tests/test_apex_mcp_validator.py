@@ -154,3 +154,28 @@ class TestApiVersionAwareness:
         r = self._deploy(None)
         msgs = [i["message"] for i in r.get("issues", []) if i.get("severity") == "MODERATE"]
         assert any("SECURITY_ENFORCED" in m for m in msgs)
+
+
+class TestNameFromBody:
+    """A tooling_api_dml update sends only Body and recordId: the name comes from the code."""
+
+    def _tooling_update(self, sobject: str, body: str) -> dict:
+        return ApexMCPValidator().validate(
+            {
+                "tool": "tooling_api_dml",
+                "params": {"operation": "update", "sObject": sobject, "recordId": "01p000000000001AAA", "record": {"Body": body}},
+            }
+        )
+
+    def test_class_name_read_from_the_body(self):
+        r = self._tooling_update("ApexClass", "// helper\n@IsTest(SeeAllData=false) private class AccountServiceTest {}")
+        assert r["full_name"] == "AccountServiceTest"
+
+    def test_trigger_name_read_from_the_body(self):
+        r = self._tooling_update("ApexTrigger", _read_fixture("good_trigger.trigger"))
+        assert r["full_name"]
+        assert r["full_name"] != "01p000000000001AAA"
+
+    def test_record_id_when_the_body_declares_no_name(self):
+        r = self._tooling_update("ApexClass", "System.debug('anonymous');")
+        assert r["full_name"] == "01p000000000001AAA"

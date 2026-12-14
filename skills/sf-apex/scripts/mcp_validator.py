@@ -36,6 +36,16 @@ APEX_METADATA_TYPES = ("ApexClass", "ApexTrigger")
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# The class or trigger a code body declares, for a payload that does not name it:
+# a tooling_api_dml update sends only `Body`, with the record's `recordId`.
+_DECLARED_CLASS_RE = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|private|global|virtual|abstract|with\s+sharing|without\s+sharing|inherited\s+sharing)\s+)*"
+    r"class\s+(\w+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_DECLARED_TRIGGER_RE = re.compile(r"^\s*trigger\s+(\w+)\s+on\b", re.IGNORECASE | re.MULTILINE)
+
 
 # ═══════════════════════════════════════════════════════════════════════
 # Code body extraction
@@ -83,8 +93,19 @@ def _extract_code_body(tool: str, params: dict[str, Any]) -> tuple[str, str, str
             body = record.get("Body", record.get("body", ""))
             full_name = record.get("Name", record.get("FullName", record.get("fullName", "")))
             api_version = _parse_version(record.get("ApiVersion", record.get("apiVersion")))
+        if not full_name:
+            full_name = _declared_name(metadata_type, body) or str(params.get("recordId") or "")
 
     return metadata_type, body, full_name, api_version
+
+
+def _declared_name(metadata_type: str, body: Any) -> str:
+    """The name the body declares for itself, or "" when it declares none."""
+    if not isinstance(body, str):
+        return ""
+    pattern = _DECLARED_TRIGGER_RE if metadata_type == "ApexTrigger" else _DECLARED_CLASS_RE
+    match = pattern.search(body)
+    return match.group(1) if match else ""
 
 
 # ═══════════════════════════════════════════════════════════════════════
