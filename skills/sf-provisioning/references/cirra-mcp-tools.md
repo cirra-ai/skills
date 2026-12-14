@@ -14,8 +14,8 @@ connection for the conversation), or `sf_user` (Salesforce username of the
 connection to use) with `cirra_ai_team` (team that owns that connection;
 only together with `sf_user`). A user with more than one team or account must
 pass one of the two, or the call is refused. There is no `orgAlias`
-parameter. Call `cirra_ai_init()` once before any other tool and read the
-instructions it returns.
+parameter. Call `cirra_ai_init()` once before any other tool, and pass the
+`context_handle` it returns on every later call.
 
 **Terms used on this page**
 
