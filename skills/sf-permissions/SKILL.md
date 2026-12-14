@@ -2,7 +2,7 @@
 name: sf-permissions
 plugin: cirra-ai-sf
 metadata:
-  version: 2.1.7
+  version: 2.1.8
 argument-hint: '[hierarchy|audit|analyze|create|clone|update|delete|assign|profile|agent-access] ...'
 description: >
   Permission Set and Profile analysis, hierarchy viewer, and "Who has X?" auditing. Use when
