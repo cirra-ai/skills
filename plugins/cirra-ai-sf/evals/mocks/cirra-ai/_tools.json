@@ -662,10 +662,13 @@
                   "description": "An enhanced JSON Pointer path specifying where the change should be applied."
                 },
                 "value": {
-                  "description": "The value to add, replace, or test. Set to null for move and copy operations",
+                  "description": "The value to add, replace, or test: a string, number, boolean, object, array or null. Send null for remove, move and copy operations",
                   "type": [
                     "string",
                     "object",
+                    "boolean",
+                    "number",
+                    "array",
                     "null"
                   ]
                 },
@@ -797,10 +800,13 @@
                   "description": "An enhanced JSON Pointer path specifying where the change should be applied. An entry of a list can be named by its key instead of its index, e.g. /tabVisibilities/standard-Opportunity/visibility or /recordTypeVisibilities/Account.Partner/visible."
                 },
                 "value": {
-                  "description": "The value to add, replace, or test. Set to null for move and copy operations",
+                  "description": "The value to add, replace, or test: a string, number, boolean, object, array or null. Send null for remove, move and copy operations",
                   "type": [
                     "string",
                     "object",
+                    "boolean",
+                    "number",
+                    "array",
                     "null"
                   ]
                 },
