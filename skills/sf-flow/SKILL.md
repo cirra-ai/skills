@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.11
+  version: 2.5.12
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -1489,7 +1489,7 @@ tool fails outright:
   `FlowDefinition` fails with `entity type Flow does not support search`,
   and `FlowDefinitionView` is not searchable either. To find a flow by
   name, use SOQL with `LIKE`:
-  - `soql_query(sObject="FlowDefinitionView", fields=["DurableId", "ApiName", "Label"], whereClause="ApiName LIKE '%Lead%' OR Label LIKE '%Lead%'")`
+  - `soql_query(sObject="FlowDefinitionView", fields=["DurableId", "ApiName", "Label"], whereClause="ApiName LIKE '%Lead%'")`
   - or `tooling_api_query(sObject="FlowDefinition", fields=["Id", "DeveloperName"], whereClause="DeveloperName LIKE '%Lead%'")`
 
 **FlowDefinitionView columns** — it has **no `DeveloperName` and no `Status`**
@@ -1503,6 +1503,11 @@ columns (verified via `sobject_describe`): `Id`, `DurableId`, `ApiName`,
 `ManageableState`, `InstalledPackageName`, `HasAsyncAfterCommitPath`,
 `Environments`, `SupportedEnvironments`, `ApiVersion`, `CapacityCategory`,
 `AreMetricsLoggedToDataCloud`, `LastModifiedBy`, `LastModifiedDate`.
+
+**No `OR` on FlowDefinitionView.** A disjunction in the WHERE clause fails
+with `Disjunctions not supported`, even when each side is a valid filter
+(`ApiName LIKE '%Lead%' OR Label LIKE '%Lead%'`). To match the name or the
+label, run one query for `ApiName` and one for `Label`, then merge the rows.
 
 Note: on this object `LastModifiedBy` is a plain **text** field (the user's
 display name), not a relationship — selecting it directly is valid here, and
