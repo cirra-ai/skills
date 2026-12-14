@@ -100,11 +100,20 @@ def _extract_code_body(tool: str, params: dict[str, Any]) -> tuple[str, str, str
 
 
 def _declared_name(metadata_type: str, body: Any) -> str:
-    """The name the body declares for itself, or "" when it declares none."""
+    """The name the body declares for itself, or "" when it declares none.
+
+    Comments and string literals are blanked first, so a declaration commented
+    out above the real one is not taken for it.
+    """
     if not isinstance(body, str):
         return ""
+    if _SCRIPT_DIR not in sys.path:
+        sys.path.insert(0, _SCRIPT_DIR)
+    from validate_apex import _strip_comments, _strip_strings
+
+    code = "\n".join(_strip_strings(line) for line in _strip_comments(body.split("\n")))
     pattern = _DECLARED_TRIGGER_RE if metadata_type == "ApexTrigger" else _DECLARED_CLASS_RE
-    match = pattern.search(body)
+    match = pattern.search(code)
     return match.group(1) if match else ""
 
 

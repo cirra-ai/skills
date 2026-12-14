@@ -179,3 +179,28 @@ class TestNameFromBody:
     def test_record_id_when_the_body_declares_no_name(self):
         r = self._tooling_update("ApexClass", "System.debug('anonymous');")
         assert r["full_name"] == "01p000000000001AAA"
+
+    def test_class_declared_in_a_comment_is_skipped(self):
+        body = (
+            "/*\n"
+            "public class OldService {}\n"
+            "*/\n"
+            "// public class LegacyService {}\n"
+            "public with sharing class AccountService {}"
+        )
+        r = self._tooling_update("ApexClass", body)
+        assert r["full_name"] == "AccountService"
+
+    def test_trigger_declared_in_a_comment_is_skipped(self):
+        body = (
+            "/*\n"
+            "trigger OldTrigger on Account (before insert) {}\n"
+            "*/\n"
+            "trigger AccountTrigger on Account (before insert) {}"
+        )
+        r = self._tooling_update("ApexTrigger", body)
+        assert r["full_name"] == "AccountTrigger"
+
+    def test_record_id_when_the_only_declaration_is_commented_out(self):
+        r = self._tooling_update("ApexClass", "/* public class OldService {} */\nSystem.debug('x');")
+        assert r["full_name"] == "01p000000000001AAA"
