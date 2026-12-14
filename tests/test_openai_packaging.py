@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import shutil
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -199,6 +201,61 @@ def test_logo_files_meet_directory_image_rules():
         width, height = validator.image_dimensions(REPO_ROOT / "shared" / "assets" / name)
         assert width == height
         assert 48 <= width <= 4096
+
+
+def _png_chunk(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+def _png(width: int = 64, height: int = 64) -> bytes:
+    """A complete grayscale PNG of the given size."""
+    ihdr = _png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+    pixels = zlib.compress(b"".join(b"\x00" + b"\x80" * width for _ in range(height)))
+    return validator.PNG_SIGNATURE + ihdr + _png_chunk(b"IDAT", pixels) + _png_chunk(b"IEND", b"")
+
+
+def test_png_dimensions_read_a_complete_png():
+    assert validator.png_dimensions(_png(64, 48)) == (64, 48)
+
+
+@pytest.mark.parametrize(
+    "mangle",
+    [
+        # Header only: IHDR names a size, but there are no pixels.
+        lambda png: png[:33] + _png_chunk(b"IEND", b""),
+        # Cut off inside the IHDR size fields.
+        lambda png: png[:16],
+        # Cut off inside the pixel data.
+        lambda png: png[:50],
+        # Missing IEND.
+        lambda png: png[:-12],
+        # A flipped byte in the pixel data fails the chunk CRC.
+        lambda png: png[:45] + bytes([png[45] ^ 0xFF]) + png[46:],
+        # Data after IEND.
+        lambda png: png + b"extra",
+        lambda png: b"not-a-real-png",
+    ],
+    ids=["header-only", "truncated-header", "truncated-pixels", "no-iend", "bad-crc", "trailing-data", "not-png"],
+)
+def test_png_dimensions_reject_incomplete_or_corrupt_png(mangle):
+    assert validator.png_dimensions(mangle(_png())) is None
+
+
+def test_check_icon_reports_a_header_only_png(tmp_path: Path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "logo.png").write_bytes(_png()[:33] + _png_chunk(b"IEND", b""))
+    errors = validator.check_icon(tmp_path, "logo", "./assets/logo.png")
+    assert len(errors) == 1
+    assert "incomplete or corrupt" in errors[0]
+    (tmp_path / "assets" / "logo.png").write_bytes(_png())
+    assert validator.check_icon(tmp_path, "logo", "./assets/logo.png") == []
+
+
+def test_validator_requires_pyyaml(openai_dist: Path, monkeypatch, capsys):
+    """Without PyYAML the skill checks would read nothing and pass."""
+    monkeypatch.setattr(validator, "yaml", None)
+    assert validator.validate(dist=openai_dist) == 1
+    assert "PyYAML is required" in capsys.readouterr().err
 
 
 def test_packaged_skills_include_files_the_instructions_name(openai_dist: Path):

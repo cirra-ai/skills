@@ -17,6 +17,7 @@ import json
 import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -124,10 +125,9 @@ def parse_frontmatter(skill_md: Path) -> tuple[set[str], dict]:
         for line in fm_text.splitlines()
         if line and not line[0].isspace() and ":" in line
     }
-    if yaml is not None:
-        data = yaml.safe_load(fm_text) or {}
-    else:
-        data = {}
+    data = yaml.safe_load(fm_text) or {}
+    if not isinstance(data, dict):
+        raise ValueError("frontmatter is not a mapping")
     return keys, data
 
 
@@ -179,13 +179,47 @@ def contrast_ratio(color_a: str, color_b: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def png_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Width and height of a complete PNG, or None if it is truncated or corrupt.
+
+    Reads every chunk and checks its CRC: IHDR first, at least one IDAT (the
+    pixel data), and IEND last with nothing after it. The header alone is not
+    enough, since a file cut off after IHDR still names a size.
+    """
+    if not data.startswith(PNG_SIGNATURE):
+        return None
+    pos = len(PNG_SIGNATURE)
+    size: tuple[int, int] | None = None
+    has_pixels = False
+    while pos + 12 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos : pos + 8])
+        end = pos + 12 + length
+        if end > len(data):
+            return None
+        body = data[pos + 8 : pos + 8 + length]
+        (crc,) = struct.unpack(">I", data[end - 4 : end])
+        if zlib.crc32(kind + body) != crc:
+            return None
+        if size is None:
+            if kind != b"IHDR" or length != 13:
+                return None
+            size = struct.unpack(">II", body[:8])
+        elif kind == b"IDAT":
+            has_pixels = True
+        elif kind == b"IEND":
+            return size if has_pixels and end == len(data) else None
+        pos = end
+    return None
+
+
 def image_dimensions(path: Path) -> tuple[float, float] | None:
     """Width and height of a PNG or SVG file, or None if they can't be read."""
     data = path.read_bytes()
     if path.suffix.lower() == ".png":
-        if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
-            return None
-        return struct.unpack(">II", data[16:24])
+        return png_dimensions(data)
     if path.suffix.lower() == ".svg":
         match = re.search(rb'viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"', data)
         if match:
@@ -205,7 +239,7 @@ def check_icon(root: Path, field: str, value: object) -> list[str]:
         return [f"plugin.json interface.{field}: {value} exceeds 5 MiB"]
     dims = image_dimensions(path)
     if dims is None:
-        return [f"plugin.json interface.{field}: can't read the size of {value}"]
+        return [f"plugin.json interface.{field}: {value} is incomplete or corrupt, so its size can't be read"]
     width, height = dims
     if width != height:
         return [f"plugin.json interface.{field}: {value} is {width}x{height}, not square"]
@@ -330,8 +364,6 @@ def check_mcp_manifest(data: dict) -> list[str]:
 
 def check_skill_interface(skill_dir: Path) -> list[str]:
     """agents/openai.yaml needs interface.display_name and short_description."""
-    if yaml is None:
-        return []
     rel = f"{skill_dir.name}/agents/openai.yaml"
     try:
         data = yaml.safe_load((skill_dir / "agents" / "openai.yaml").read_text()) or {}
@@ -408,6 +440,14 @@ def validate(strict_lines: bool = False, dist: Path | None = None) -> int:
     if not root.is_dir():
         print(f"error: {root} does not exist — run scripts/package-openai.sh first", file=sys.stderr)
         return 1
+    # Skill names, descriptions and agents/openai.yaml are read as YAML.
+    # Without PyYAML those checks would measure nothing and pass.
+    if yaml is None:
+        print(
+            "error: PyYAML is required to validate skills; run: python3 -m pip install -r requirements-dev.txt",
+            file=sys.stderr,
+        )
+        return 1
 
     required = [
         root / ".codex-plugin" / "plugin.json",
@@ -461,9 +501,7 @@ def validate(strict_lines: bool = False, dist: Path | None = None) -> int:
             if unexpected:
                 errors.append(f"{rel}: unexpected frontmatter keys: {sorted(unexpected)}")
             if "name" not in data or "description" not in data:
-                # yaml may be missing; still require keys present in raw
-                if "name" not in keys or "description" not in keys:
-                    errors.append(f"{rel}: frontmatter must include name and description")
+                errors.append(f"{rel}: frontmatter must include name and description")
             skill_name = str(data.get("name", skill_dir.name))
             description = " ".join(str(data.get("description", "")).split())
             if len(description) > MAX_SKILL_DESCRIPTION:
