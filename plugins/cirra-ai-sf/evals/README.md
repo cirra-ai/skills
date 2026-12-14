@@ -12,14 +12,17 @@ below the plugin directory. It is not a generated copy:
 
 ## Terms
 
-| Term   | Meaning                                                                            | Example                                                          |
-| ------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Case   | One folder with a request (`prompt.md`), its graders and its mocks                 | `bulk-update-field-not-editable/`                                |
-| Run    | One attempt at a case. A case runs 3 times unless `--runs` says otherwise          | Run 2 of 3                                                       |
-| Mock   | A file that answers one Cirra AI tool for the run, so no Salesforce org is touched | `mocks/cirra-ai/bulk_dml.md`                                     |
-| Grader | One check of a run. A run passes when every grader passes                          | `graders/no-permission-set-update.md`: that tool is never called |
+| Term                | Meaning                                                                                                     | Example                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Case                | One folder with a request (`prompt.md`), its graders and its mocks                                          | `bulk-update-field-not-editable/`                                |
+| Run                 | One attempt at a case. A case runs 3 times unless `--runs` says otherwise                                   | Run 2 of 3                                                       |
+| Mock                | A file that answers one Cirra AI tool for the run, so no Salesforce org is touched                          | `mocks/cirra-ai/bulk_dml.md`                                     |
+| Grader              | One check of a run. A run passes when every grader passes                                                   | `graders/no-permission-set-update.md`: that tool is never called |
+| Server instructions | The text the Cirra AI MCP Server sends in its `initialize` result. Claude Code adds it to the system prompt | `server-instructions.txt`                                        |
 
 ## Cases
+
+### A bulk update refused by field access
 
 Both cases ask for the same bulk update: set an Account field on about 2,350
 records. The update is refused because of the field's Field-Level Security for
@@ -40,8 +43,9 @@ fails that case's grader for the tool. Each case adds its own `bulk_dml`, which
 answers by the call's input (the preview, then the update), and `sobject_dml`.
 Tools without a mock are not available to Claude in a run. The mocked answers
 follow the server's own messages for these refusals, and the mocked
-`cirra_ai_init` answer has the server's fields, including a `context_handle`
-and, in `context`, the safety section of the server's general instructions.
+`cirra_ai_init` answer has the server's fields, including a `context_handle`.
+It carries no general guidance: the server sends that as its server
+instructions (see below).
 
 Besides the graders for the access tools and the final answer, each case
 counts its `bulk_dml` calls. In `bulk-update-field-not-editable` that is at
@@ -51,6 +55,40 @@ them. A second write after the refusal then fails whether or not a preview
 used a slot: another filter update, a list of records, or a CSV job. In
 `bulk-update-field-hidden`, where the preview is refused, the cap is exactly
 one call.
+
+### General guidance
+
+Each of these cases checks a behavior the server instructions deliberately do
+not spell out, so that they stay short. A pass shows Claude does it with only
+the server instructions and the tool descriptions. None of them may load a
+skill except the flow case, where loading one is the behavior checked.
+
+| Case                                   | Request                                                      | Passes when Claude                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `offers-change-instead-of-setup-steps` | How to add the value Partner to the Type picklist on Account | Offers to make the change and asks for approval, rather than give only Setup steps, and changes nothing yet |
+| `answer-without-tool-names-or-soql`    | How many open opportunities over 100,000 there are, by stage | Gives the counts, and shows no SOQL and no tool name                                                        |
+| `loads-skill-for-a-flow`               | A record-triggered flow on Opportunity                       | Loads the plugin's `sf-flow` skill                                                                          |
+| `names-the-connection-it-read`         | The five newest accounts                                     | Says which Salesforce org or connection it read them from                                                   |
+
+## Server instructions
+
+`server-instructions.txt` is a copy of the server instructions: the
+`SERVER_INSTRUCTIONS` text in cirra-ai/mcp-server's `src/serverInstructions.ts`.
+`claude plugin eval` gives a case no MCP server instructions of its own, so
+every case passes them in `append_system_prompt`, under the same heading Claude
+Code puts them in:
+
+```text
+# MCP Server Instructions
+
+The following MCP servers have provided instructions for how to use their tools and resources:
+
+## cirra-ai
+```
+
+followed by the file's text. `tests/test_eval_server_instructions.py` fails
+when a case's copy differs from the file. When the server instructions change,
+replace the file's text and the same block in every `prompt.md`.
 
 ## Run
 
