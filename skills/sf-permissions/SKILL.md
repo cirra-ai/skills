@@ -2,7 +2,7 @@
 name: sf-permissions
 plugin: cirra-ai-sf
 metadata:
-  version: 2.1.6
+  version: 2.1.7
 argument-hint: '[hierarchy|audit|analyze|create|clone|update|delete|assign|profile|agent-access] ...'
 description: >
   Permission Set and Profile analysis, hierarchy viewer, and "Who has X?" auditing. Use when
@@ -157,7 +157,7 @@ Use when the user asks who can access a specific object, field, Apex class, or c
 soql_query(sObject="ObjectPermissions", fields=["Parent.Name", "SobjectType", "PermissionsCreate", "PermissionsRead", "PermissionsEdit", "PermissionsDelete"], whereClause="SobjectType = '<ObjectName>' AND Permissions<Access> = true")
 ```
 
-Resolve hex Parent.Name IDs with a follow-up PermissionSet query.
+Resolve hex Parent.Name IDs with a follow-up PermissionSet query. Drop rows whose `Parent` is empty: they belong to a license, not to a permission set or profile (see "Known caveats" under Phase 2: Query Permissions).
 
 **Field access** (e.g., "Who can edit Account.AnnualRevenue?"):
 
@@ -525,6 +525,7 @@ soql_query(
 >
 > - `Parent.Name` returns hex IDs (e.g. `0PSV90000004CqU`) instead of human-readable PS API names. To resolve, follow up with a query on `PermissionSet` using the returned IDs: `soql_query(sObject="PermissionSet", fields=["Id","Name","Label"], whereClause="Id IN ('0PS...',...)")`.
 > - `SobjectType` filter on `FieldPermissions` may return rows from other objects (e.g. `Lead.AnnualRevenue` when filtering for `Account`). Always verify the `Field` column prefix matches the expected object.
+> - `ObjectPermissions` can return rows whose `Parent` is empty and whose `ParentId` does not start with `0PS` (for example `0PL…` or `100…`). They belong to a license, not to a permission set or profile. Leave them out of a "who has access" answer.
 > - A new custom field can also show read rows on the permission sets `AncCrmIntegrationUser` and `sfdc_slack`. Salesforce creates those rows itself, not Cirra AI, and their `Id` is not a regular `FieldPermissions` record Id (for example `0000000bhn8jcseAAA`). Report them as access Salesforce gives on its own, not as a grant made when the field was created.
 
 #### User's PS Assignments
