@@ -204,3 +204,21 @@ class TestNameFromBody:
     def test_record_id_when_the_only_declaration_is_commented_out(self):
         r = self._tooling_update("ApexClass", "/* public class OldService {} */\nSystem.debug('x');")
         assert r["full_name"] == "01p000000000001AAA"
+
+    def test_interface_name_read_from_the_body(self):
+        r = self._tooling_update("ApexClass", "global interface AccountService {}")
+        assert r["full_name"] == "AccountService"
+
+    def test_enum_name_read_from_the_body(self):
+        r = self._tooling_update("ApexClass", "public enum Season { WINTER, SPRING }")
+        assert r["full_name"] == "Season"
+
+    def test_outer_class_wins_over_a_later_interface(self):
+        body = "public with sharing class AccountService {\n    public interface Inner {}\n}"
+        r = self._tooling_update("ApexClass", body)
+        assert r["full_name"] == "AccountService"
+
+    def test_interface_declared_in_a_comment_is_skipped(self):
+        body = "/*\npublic interface OldService {}\n*/\npublic interface AccountService {}"
+        r = self._tooling_update("ApexClass", body)
+        assert r["full_name"] == "AccountService"

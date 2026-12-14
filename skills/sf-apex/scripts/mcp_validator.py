@@ -36,12 +36,13 @@ APEX_METADATA_TYPES = ("ApexClass", "ApexTrigger")
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# The class or trigger a code body declares, for a payload that does not name it:
+# The type a code body declares, for a payload that does not name it:
 # a tooling_api_dml update sends only `Body`, with the record's `recordId`.
-_DECLARED_CLASS_RE = re.compile(
+# An ApexClass body declares a class, an interface, or an enum.
+_DECLARED_TYPE_RE = re.compile(
     r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
     r"(?:(?:public|private|global|virtual|abstract|with\s+sharing|without\s+sharing|inherited\s+sharing)\s+)*"
-    r"class\s+(\w+)",
+    r"(?:class|interface|enum)\s+(\w+)",
     re.IGNORECASE | re.MULTILINE,
 )
 _DECLARED_TRIGGER_RE = re.compile(r"^\s*trigger\s+(\w+)\s+on\b", re.IGNORECASE | re.MULTILINE)
@@ -103,7 +104,8 @@ def _declared_name(metadata_type: str, body: Any) -> str:
     """The name the body declares for itself, or "" when it declares none.
 
     Comments and string literals are blanked first, so a declaration commented
-    out above the real one is not taken for it.
+    out above the real one is not taken for it. An ApexClass body may declare
+    a class, an interface, or an enum.
     """
     if not isinstance(body, str):
         return ""
@@ -112,7 +114,7 @@ def _declared_name(metadata_type: str, body: Any) -> str:
     from validate_apex import _strip_comments, _strip_strings
 
     code = "\n".join(_strip_strings(line) for line in _strip_comments(body.split("\n")))
-    pattern = _DECLARED_TRIGGER_RE if metadata_type == "ApexTrigger" else _DECLARED_CLASS_RE
+    pattern = _DECLARED_TRIGGER_RE if metadata_type == "ApexTrigger" else _DECLARED_TYPE_RE
     match = pattern.search(code)
     return match.group(1) if match else ""
 
