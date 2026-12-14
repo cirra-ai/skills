@@ -76,7 +76,7 @@ def main() -> int:
     # Scored result
     score = result.get("score", result.get("overall_score", 0))
     max_score = result.get("max_score", result.get("total_max", 150))
-    full_name = result.get("full_name", "class")
+    full_name = result.get("full_name") or "the Apex code"
     issues = result.get("issues", [])
     critical_issues = result.get("critical_issues", [])
     all_issues = critical_issues + issues
