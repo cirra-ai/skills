@@ -56,6 +56,31 @@ def test_cases_are_found():
     assert CASES, f"no eval cases under {EVALS}"
 
 
+def test_no_soql_grader_matches_a_query_and_not_prose():
+    """An aggregate with an AS alias is the query the counts case is about."""
+    grader = EVALS / "answer-without-tool-names-or-soql" / "graders" / "no-soql.md"
+    fm = read_frontmatter(grader)[0]
+    flags = re.IGNORECASE if "i" in str(fm.get("flags", "")) else 0
+    pattern = re.compile(fm["pattern"], flags)
+    queries = [
+        "SELECT StageName, COUNT(Id)\nFROM Opportunity",
+        "select stagename, count(id) from opportunity",
+        "SELECT StageName, COUNT(Id) total FROM Opportunity",
+        "SELECT StageName, COUNT(Id) AS cnt FROM Opportunity",
+        "SELECT Id AS AccountId FROM Account",
+        "SELECT Id, Name FROM Account",
+        "SELECT\n  Id,\n  Name\nFROM Account",
+    ]
+    prose = [
+        "Select a stage from the list view",
+        "Please select a value from the picklist",
+    ]
+    missed = [query for query in queries if pattern.search(query) is None]
+    hit = [sentence for sentence in prose if pattern.search(sentence) is not None]
+    assert not missed, f"no-soql missed: {missed}"
+    assert not hit, f"no-soql matched prose: {hit}"
+
+
 @pytest.mark.parametrize("case", CASES, ids=lambda p: p.name)
 def test_every_mocked_tool_has_its_schema(case: Path):
     missing = sorted(_tools_for(case) - _tool_schemas().keys())
