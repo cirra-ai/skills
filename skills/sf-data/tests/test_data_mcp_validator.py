@@ -183,6 +183,163 @@ class TestDmlValid:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# 4b. sobject_dml — MERGE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+MAIN_ID = "001000000000001AAA"
+DUP_IDS = ["001000000000002AAA", "001000000000003AAA"]
+
+
+class TestDmlMerge:
+    def test_single_merge_passes(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID, "Phone": "+1 555 0100"}], recordIds=DUP_IDS))
+        assert r["status"] == "pass", _error_messages(r)
+
+    def test_merge_requests_pass(self):
+        r = _validate(
+            _sobject_dml(
+                "Lead",
+                "merge",
+                [],
+                mergeRequests=[
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]},
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[1:]},
+                ],
+            )
+        )
+        assert r["status"] == "pass", _error_messages(r)
+
+    def test_unmergeable_object_fails(self):
+        r = _validate(_sobject_dml("Opportunity", "merge", [{"Id": MAIN_ID}], recordIds=DUP_IDS[:1]))
+        assert r["status"] == "fail"
+        assert any("merges only" in m for m in _error_messages(r))
+
+    def test_more_than_one_main_record_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID}, {"Id": DUP_IDS[0]}], recordIds=DUP_IDS[1:]))
+        assert r["status"] == "fail"
+        assert any("exactly one record" in m for m in _error_messages(r))
+
+    def test_main_record_without_id_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Name": "Acme"}], recordIds=DUP_IDS[:1]))
+        assert r["status"] == "fail"
+        assert any("needs its 'Id'" in m for m in _error_messages(r))
+
+    def test_more_than_two_records_to_merge_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID}], recordIds=[*DUP_IDS, "001000000000004AAA"]))
+        assert r["status"] == "fail"
+        assert any("'recordIds'" in m for m in _error_messages(r))
+
+    def test_both_forms_fail(self):
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [{"Id": MAIN_ID}],
+                recordIds=DUP_IDS[:1],
+                mergeRequests=[{"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[1:]}],
+            )
+        )
+        assert r["status"] == "fail"
+        assert any("not both" in m for m in _error_messages(r))
+
+    def test_more_than_200_merge_requests_fail(self):
+        entry = {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]}
+        r = _validate(_sobject_dml("Account", "merge", [], mergeRequests=[entry] * 201))
+        assert r["status"] == "fail"
+        assert any("at most 200" in m for m in _error_messages(r))
+
+    def test_bad_entry_is_named(self):
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [],
+                mergeRequests=[{"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]}, {"record": {"Id": MAIN_ID}}],
+            )
+        )
+        assert r["status"] == "fail"
+        assert any(m.startswith("mergeRequests[1]:") for m in _error_messages(r))
+
+    def test_main_record_in_its_own_record_ids_fails(self):
+        # The 15-character form names the same record as the 18-character main Id.
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID}], recordIds=[MAIN_ID[:15]]))
+        assert r["status"] == "fail"
+        assert "Merge: the main record cannot also be in 'recordIds'" in _error_messages(r)
+
+    def test_same_record_twice_in_record_ids_fails(self):
+        r = _validate(_sobject_dml("Account", "merge", [{"Id": MAIN_ID}], recordIds=[DUP_IDS[0], DUP_IDS[0][:15]]))
+        assert r["status"] == "fail"
+        assert _error_messages(r) == ["Merge: 'recordIds' names the same record twice"]
+
+    def test_entry_merging_its_own_main_record_fails_once(self):
+        r = _validate(
+            _sobject_dml("Account", "merge", [], mergeRequests=[{"record": {"Id": MAIN_ID}, "recordIds": [MAIN_ID]}])
+        )
+        assert _error_messages(r) == ["mergeRequests[0]: the main record cannot also be in 'recordIds'"]
+
+    def test_record_merged_by_two_entries_fails(self):
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [],
+                mergeRequests=[
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]},
+                    {"record": {"Id": "001000000000009AAA"}, "recordIds": [DUP_IDS[0][:15]]},
+                ],
+            )
+        )
+        assert r["status"] == "fail"
+        assert _error_messages(r) == [
+            f"mergeRequests[1]: {DUP_IDS[0][:15]} is already merged by an earlier entry"
+        ]
+
+    def test_record_that_is_another_entrys_main_record_fails(self):
+        # Entry 1 would merge away the record entry 0 keeps, in either order.
+        other_main = "001000000000009AAA"
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [],
+                mergeRequests=[
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]},
+                    {"record": {"Id": other_main}, "recordIds": [MAIN_ID[:15]]},
+                ],
+            )
+        )
+        assert r["status"] == "fail"
+        assert any(m.startswith(f"mergeRequests[1]: {MAIN_ID[:15]} is also a main record") for m in _error_messages(r))
+
+    def test_same_main_record_in_several_entries_passes(self):
+        # More than 3 records merge into one main record through several entries.
+        r = _validate(
+            _sobject_dml(
+                "Account",
+                "merge",
+                [],
+                mergeRequests=[
+                    {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS},
+                    {"record": {"Id": MAIN_ID[:15]}, "recordIds": ["001000000000004AAA", "001000000000005AAA"]},
+                ],
+            )
+        )
+        assert r["status"] == "pass", _error_messages(r)
+
+    def test_pii_in_merge_request_warned(self):
+        r = _validate(
+            _sobject_dml(
+                "Contact",
+                "merge",
+                [],
+                mergeRequests=[{"record": {"Id": MAIN_ID, "Description": "SSN 123-45-6789"}, "recordIds": DUP_IDS[:1]}],
+            )
+        )
+        assert r["status"] == "pass", _error_messages(r)
+        assert any("SSN" in m for m in _warning_messages(r))
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # 5. sobject_dml — INVALID OPERATIONS FAIL
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -190,7 +347,7 @@ class TestDmlValid:
 class TestDmlInvalid:
     def test_invalid_operation_fails(self):
         """TC-MD6: Invalid operation type fails."""
-        r = _validate(_sobject_dml("Account", "merge", [{"Name": "Test"}]))
+        r = _validate(_sobject_dml("Account", "create", [{"Name": "Test"}]))
         assert r["status"] == "fail"
         assert any("operation" in m.lower() for m in _error_messages(r))
 
@@ -292,18 +449,75 @@ class TestDmlWarnings:
         ))
         assert any("External_Id__c" in m for m in _warning_messages(r))
 
-    def test_no_sf_user_warned(self):
-        """TC-DW3: Missing sf_user triggers warning."""
+    def test_no_connection_selector_warned(self):
+        """TC-DW3: A call with no context_handle and no cirra_ai_team + sf_user is warned."""
         r = _validate({"tool": "sobject_dml", "params": {
             "sObject": "Account", "operation": "insert",
             "records": [{"Name": "Test"}],
         }})
-        assert any("sf_user" in m for m in _warning_messages(r))
+        assert any("context_handle" in m for m in _warning_messages(r))
+        # The server never falls back to the account's default connection.
+        assert not any("default org connection" in m for m in _warning_messages(r))
 
     def test_invalid_sobject_name_warned(self):
         """TC-DW4: Invalid sObject name pattern triggers warning."""
         r = _validate(_sobject_dml("123Bad-Name!", "insert", [{"Name": "Test"}]))
         assert any("pattern" in m.lower() or "sObject" in m for m in _warning_messages(r))
+
+
+class TestConnectionSelector:
+    """Which team and Salesforce connection the call names (PLTFRM-784).
+
+    The server takes them from 'cirra_ai_team' + 'sf_user', else from the
+    'context_handle' cirra_ai_init returned. Only a call with neither, or with
+    a team and no connection, gets a warning.
+    """
+
+    @staticmethod
+    def _selector_warnings(**params) -> list[str]:
+        base = {"sObject": "Account", "fields": ["Id"], "whereClause": "Id != null"}
+        r = _validate({"tool": "soql_query", "params": {**base, **params}})
+        return [m for m in _warning_messages(r) if "context_handle" in m or "cirra_ai_team" in m]
+
+    def test_context_handle_without_sf_user_not_warned(self):
+        """TC-CS1: The context_handle pins the team and connection; no sf_user needed."""
+        assert self._selector_warnings(context_handle="ctx_abc123") == []
+
+    def test_context_handle_with_sf_user_not_warned(self):
+        """TC-CS2: sf_user on a call that carries the handle picks a connection on the handle's team."""
+        assert self._selector_warnings(context_handle="ctx_abc123", sf_user="admin@example.com") == []
+
+    def test_team_and_sf_user_not_warned(self):
+        """TC-CS3: cirra_ai_team + sf_user name the team and connection."""
+        assert self._selector_warnings(cirra_ai_team="org_abc", sf_user="admin@example.com") == []
+
+    def test_dml_with_context_handle_not_warned(self):
+        """TC-CS4: sobject_dml with only the context_handle passes too."""
+        r = _validate({"tool": "sobject_dml", "params": {
+            "sObject": "Account", "operation": "insert",
+            "records": [{"Name": "Test"}], "context_handle": "ctx_abc123",
+        }})
+        assert not any("context_handle" in m or "sf_user" in m for m in _warning_messages(r))
+
+    def test_neither_warned(self):
+        """TC-CS5: No handle and no team: the server refuses it when the user has several places to work."""
+        warnings = self._selector_warnings()
+        assert len(warnings) == 1
+        assert "context_handle" in warnings[0]
+
+    def test_sf_user_alone_without_handle_warned(self):
+        """TC-CS6: sf_user does not name the team; without the handle the team is unnamed."""
+        assert len(self._selector_warnings(sf_user="admin@example.com")) == 1
+
+    def test_current_team_sentinel_counts_as_unnamed(self):
+        """TC-CS7: The server reads cirra_ai_team 'current' as no team named."""
+        assert len(self._selector_warnings(sf_user="admin@example.com", cirra_ai_team="current")) == 1
+
+    def test_team_without_sf_user_warned_even_with_handle(self):
+        """TC-CS8: The server refuses cirra_ai_team without sf_user, handle or not."""
+        warnings = self._selector_warnings(cirra_ai_team="org_abc", context_handle="ctx_abc123")
+        assert len(warnings) == 1
+        assert "without 'sf_user'" in warnings[0]
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -332,11 +332,11 @@ Modify the query filters in the template for your specific object and criteria.
 ### Step 1: Deploy Subflows to Your Org
 
 ```
-# Deploy all subflows at once
-metadata_create(type="Flow", fullName="Sub_LogError", metadata={...})
+# Deploy all subflows at once (one record per flow)
+metadata_create(type="Flow", metadata=[{"fullName": "Sub_LogError", ...}, {"fullName": "Sub_SendEmailAlert", ...}])
 
 # Or deploy individually via Cirra AI MCP Server
-metadata_create(type="Flow", fullName="Sub_LogError", metadata={...})
+metadata_create(type="Flow", metadata=[{"fullName": "Sub_LogError", ...}])
 ```
 
 ### Step 2: Activate Subflows
@@ -353,7 +353,7 @@ For **Sub_LogError**, create the Flow_Error_Log\_\_c object:
 
 ```
 # Using Cirra AI MCP Server
-metadata_create(type="CustomObject", fullName="Flow_Error_Log__c", metadata={label: "Flow Error Log", pluralLabel: "Flow Error Logs"})
+sobject_create(sObject="Flow_Error_Log__c", label="Flow Error Log", pluralLabel="Flow Error Logs", nameFieldType="AutoNumber", nameFieldDisplayFormat="LOG-{000000}", deploymentStatus="Deployed", sharingModel="ReadWrite")
 ```
 
 Or manually in Setup → Object Manager → Create → Custom Object.

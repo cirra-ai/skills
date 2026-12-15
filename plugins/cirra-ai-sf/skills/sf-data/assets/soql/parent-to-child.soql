@@ -147,4 +147,4 @@ for (Account acc : accounts) {
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- CIRRA AI MCP USAGE
 -- ═══════════════════════════════════════════════════════════════════════════════
--- soql_query(query="SELECT Id, Name, (SELECT Id, Name FROM Contacts) FROM Account LIMIT 10") via Cirra AI MCP
+-- soql_query(sObject="Account", fields=["Id", "Name", "(SELECT Id, Name FROM Contacts)"], whereClause="Id != null", limit=10) via Cirra AI MCP

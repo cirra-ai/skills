@@ -17,7 +17,7 @@ These have broken published skills. Verify every one before pushing a skill chan
    (with a link to the skill's own `README.md`), and must ship a `skills/<skill-name>/README.md`.
    A skill missing from the README is effectively invisible to users.
 3. **Bump `metadata.version`** in `skills/<skill-name>/SKILL.md` on any change to that skill.
-4. **Do not edit `plugins/`** — it is generated from `skills/` by `sync-plugins.yml` after merge.
+4. **Do not edit `plugins/`** — it is generated from `skills/` by `sync-plugins.yml` after merge. The one exception is `plugins/cirra-ai-sf/evals/`, the plugin's hand-written `claude plugin eval` cases (see its `README.md`).
 5. **Never write a bare `Object__c` / `Field__c` / `__r` / `__mdt` in Markdown prose or tables.**
    A pair of `__` is Markdown strong-emphasis, so `prettier --write` (which every push runs)
    rewrites `Amount__c to Invoice__c` into `Amount**c to Invoice**c` — the API name is now
@@ -48,25 +48,40 @@ These have broken published skills. Verify every one before pushing a skill chan
 6. **Every MCP tool call in a skill must match the Cirra AI MCP Server schema.** `soql_query`
    and `tooling_api_query` take `sObject`, `fields` and `whereClause` (all required;
    `orderBy`/`limit`/`groupBy` are separate parameters and there is no `query=` string);
-   `sobject_dml` delete takes `recordIds`, not `records`; there is no `orgAlias` parameter. The
+   `sobject_dml` delete takes `recordIds`, not `records`; `tooling_api_dml` takes one `record`
+   (or `recordId` for delete), never `records`/`recordIds`; a `bulk_dml` update by filter takes
+   `whereClause` and `set` together (plus `expectedCount` to run it) and only for `update`;
+   there is no `orgAlias` parameter. The
    canonical signatures live in
    [`shared/references/cirra-mcp-tools.md`](shared/references/cirra-mcp-tools.md) — link it from
-   the skill rather than re-describing tools.
+   the skill rather than re-describing tools. The same rules apply to the integration test plans
+   under `tests/integration/`.
 
    **This one is enforced.** `scripts/validate-skills.sh` runs `scripts/check_mcp_signatures.py`
-   on every skill (fenced blocks and inline code spans only). To check a tree yourself:
+   on every skill, on `tests/integration/` and on `shared/references/` (Markdown fenced blocks
+   and inline code spans, plus whole `.apex`/`.soql` templates; skill copies of
+   `shared/references/` are skipped). It also checks every call against the server's live,
+   public tool catalog (`GET /v1/mcp/tools`): unknown tools and parameters, missing required
+   parameters, values outside an enum. Build for the **develop** server: CI checks pull
+   requests against develop; the `Publish Skill` / `Publish All` workflows check against prod
+   and refuse to publish a call prod does not support yet. To check a tree yourself:
 
    ```sh
-   python3 scripts/check_mcp_signatures.py            # skills/ (what CI enforces)
-   python3 scripts/check_mcp_signatures.py skills/sf-data
+   python3 scripts/check_mcp_signatures.py --server develop                     # skills/
+   python3 scripts/check_mcp_signatures.py --server develop tests/integration   # integration test plans
+   python3 scripts/check_mcp_signatures.py --server prod skills shared/references   # the publish gate
+   python3 scripts/check_mcp_signatures.py skills/sf-data                       # static checks only, offline
    ```
+
+   Offline, `bash scripts/validate-skills.sh --offline-ok` warns and runs the static checks
+   only; the pre-commit hook does this.
 
    For an example that shows a wrong call on purpose, put `mcp-signatures: allow` in an HTML
    comment on the line above it.
 
 ## Client distributions
 
-- `plugins/cirra-ai-sf/` — Claude Code / Cowork plugin (committed mirror; do not hand-edit).
+- `plugins/cirra-ai-sf/` — Claude Code / Cowork plugin (committed mirror; do not hand-edit, except its `evals/` cases).
 - `dist/openai/` — generated ChatGPT Work / Codex plugin (`.codex-plugin`, slim skills). Build with `bash scripts/package-openai.sh`.
 - `dist/agent-plugins/` — generated Agent Plugins 1.0 portable package (**Beta** for non-OpenAI clients). Build with `bash scripts/package-agent-plugins.sh`. Reserved Cirra extension namespace: `ai.cirra`.
 

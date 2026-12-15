@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.7
+  version: 2.5.12
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -182,7 +182,8 @@ Flows deploy as `Draft`. Activate only on explicit request (never silently in pr
 ```
 metadata_update(
   type="FlowDefinition",
-  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}],
+  upsert=False
 )
 ```
 
@@ -275,7 +276,8 @@ The previous version stays active until you switch it. When the user asks to act
 ```
 metadata_update(
   type="FlowDefinition",
-  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}]
+  metadata=[{"fullName": "<FlowApiName>", "activeVersionNumber": <VersionNumber>}],
+  upsert=False
 )
 ```
 
@@ -652,8 +654,8 @@ in the target org. Flows referencing missing fields will deploy but become
 `InvalidDraft` and cannot be activated.
 
 ```python
-# Confirm the object exists (custom objects especially) ...
-sobjects_list()
+# Confirm the object exists (customObjectsOnly=False also lists standard objects such as Lead) ...
+sobjects_list(customObjectsOnly=False)
 # ... then check the fields the flow references
 sobject_describe(sObject="Lead")
 # Verify TEST_Priority__c (or any custom field) appears in the field list
@@ -1487,7 +1489,7 @@ tool fails outright:
   `FlowDefinition` fails with `entity type Flow does not support search`,
   and `FlowDefinitionView` is not searchable either. To find a flow by
   name, use SOQL with `LIKE`:
-  - `soql_query(sObject="FlowDefinitionView", fields=["DurableId", "ApiName", "Label"], whereClause="ApiName LIKE '%Lead%' OR Label LIKE '%Lead%'")`
+  - `soql_query(sObject="FlowDefinitionView", fields=["DurableId", "ApiName", "Label"], whereClause="ApiName LIKE '%Lead%'")`
   - or `tooling_api_query(sObject="FlowDefinition", fields=["Id", "DeveloperName"], whereClause="DeveloperName LIKE '%Lead%'")`
 
 **FlowDefinitionView columns** — it has **no `DeveloperName` and no `Status`**
@@ -1501,6 +1503,11 @@ columns (verified via `sobject_describe`): `Id`, `DurableId`, `ApiName`,
 `ManageableState`, `InstalledPackageName`, `HasAsyncAfterCommitPath`,
 `Environments`, `SupportedEnvironments`, `ApiVersion`, `CapacityCategory`,
 `AreMetricsLoggedToDataCloud`, `LastModifiedBy`, `LastModifiedDate`.
+
+**No `OR` on FlowDefinitionView.** A disjunction in the WHERE clause fails
+with `Disjunctions not supported`, even when each side is a valid filter
+(`ApiName LIKE '%Lead%' OR Label LIKE '%Lead%'`). To match the name or the
+label, run one query for `ApiName` and one for `Label`, then merge the rows.
 
 Note: on this object `LastModifiedBy` is a plain **text** field (the user's
 display name), not a relationship — selecting it directly is valid here, and
@@ -1578,15 +1585,15 @@ metadata_create(type="Flow", metadata=[{"fullName": "Flow_Name", "label": "Flow 
 ### Activate / deactivate a flow version
 
 ```
-metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": <version>}])
+metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": <version>}], upsert=False)
 ```
 
 To deactivate all versions: set `activeVersionNumber` to `0`.
 
 ### Delete a flow
 
-1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}])`
-2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", record={"Id": "<flow version id>"})` (repeat for each version)
+1. Deactivate: `metadata_update(type="FlowDefinition", metadata=[{"fullName": "Flow_Name", "activeVersionNumber": 0}], upsert=False)`
+2. Delete all versions: `tooling_api_dml(operation="delete", sObject="Flow", recordId="<flow version id>")` (repeat for each version)
 
 ### Check flow test coverage
 
@@ -1946,17 +1953,17 @@ tooling_api_query(
 
 ## Cross-Skill Integration
 
-| From Skill      | To sf-flow | When                                                                                            |
-| --------------- | ---------- | ----------------------------------------------------------------------------------------------- |
-| sf-apex         | → sf-flow  | "Create Flow wrapper for Apex logic" (`@InvocableMethod`, incl. Apex that performs the callout) |
-| sf-connect-rest | → sf-flow  | "Create HTTP Callout Flow" once the Named Credential / External Service registration exists     |
+| From Skill  | To sf-flow | When                                                                                            |
+| ----------- | ---------- | ----------------------------------------------------------------------------------------------- |
+| sf-apex     | → sf-flow  | "Create Flow wrapper for Apex logic" (`@InvocableMethod`, incl. Apex that performs the callout) |
+| sf-metadata | → sf-flow  | "Create HTTP Callout Flow" once the Named Credential exists and its secret is set in Setup      |
 
-| From sf-flow | To Skill          | When                                                                                  |
-| ------------ | ----------------- | ------------------------------------------------------------------------------------- |
-| sf-flow      | → sf-metadata     | "Describe Invoice\_\_c" (verify fields before flow)                                   |
-| sf-flow      | → sf-apex         | External callout logic is easier in an `@InvocableMethod` than an HTTP Callout action |
-| sf-flow      | → sf-connect-rest | Named Credentials / External Services the callout action depends on                   |
-| sf-flow      | → sf-data         | "Create 200 test Accounts" (after deploy)                                             |
+| From sf-flow | To Skill      | When                                                                                                                                                                                                                          |
+| ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sf-flow      | → sf-metadata | "Describe Invoice\_\_c" (verify fields before flow)                                                                                                                                                                           |
+| sf-flow      | → sf-apex     | External callout logic is easier in an `@InvocableMethod` than an HTTP Callout action                                                                                                                                         |
+| sf-flow      | → sf-metadata | Named Credential / External Credential metadata only. A retrieve omits the password, token, or certificate; set that principal in Setup. There is no Connect REST tool for it, and a metadata deploy is not a working callout |
+| sf-flow      | → sf-data     | "Create 200 test Accounts" (after deploy)                                                                                                                                                                                     |
 
 **Deployment**: sf-flow deploys its own flows — `metadata_create` / `metadata_update` (Phase 4 above), then `metadata_update(type="FlowDefinition", ...)` to activate. There is no separate deploy skill.
 

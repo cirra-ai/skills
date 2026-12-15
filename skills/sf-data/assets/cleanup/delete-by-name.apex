@@ -217,11 +217,11 @@ if (!previewOnly && totalRecords > 0) {
 For large datasets, use Cirra AI MCP Server:
 
 Step 1: Query IDs to delete
-soql_query(query="SELECT Id FROM Account WHERE Name LIKE 'Test%'")
+soql_query(sObject="Account", fields=["Id"], whereClause="Name LIKE 'Test%'")
 
-Step 2: Delete records
-sobject_dml(operation="delete", sobjectType="Account", records=[...])
+Step 2: Delete records (sobject_dml takes at most 200; use bulk_dml above that)
+sobject_dml(operation="delete", sObject="Account", recordIds=[...])
 
-For permanent delete (hard delete):
-sobject_dml(operation="hardDelete", sobjectType="Account", records=[...])
+For permanent delete (hard delete, skips the Recycle Bin, needs the Bulk API Hard Delete permission):
+bulk_dml(operation="hardDelete", sObject="Account", recordIds=[...])
 */

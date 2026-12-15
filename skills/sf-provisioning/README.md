@@ -71,7 +71,7 @@ After approval, the skill creates the user, assigns permission sets, verifies th
 | Operation                      | MCP Tool                                                                                                                               |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Discover users / PS / licenses | `soql_query` (`sObject`, `fields`, `whereClause`)                                                                                      |
-| Read one user fully            | `user_describe(user=...)`                                                                                                              |
+| Read one user's record         | `user_describe(user=...)` (no permission set assignments: query `PermissionSetAssignment`)                                             |
 | Create user                    | `user_create` (prefer `template=` to clone)                                                                                            |
 | Assign / remove PS             | `permission_set_assignments(operation="add", permissionSets=[...], users=[...])` — or `operation="remove"`                             |
 | Deactivate / freeze / update   | `user_update(user=..., operation="deactivate")` — also `freeze`, `unfreeze`, `activate`, `reset_password`, `unlock_password`, `update` |

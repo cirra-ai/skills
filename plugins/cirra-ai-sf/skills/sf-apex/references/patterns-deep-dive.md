@@ -155,7 +155,7 @@ For each trigger action class, create a Custom Metadata record:
 **Deploy Custom Metadata:**
 
 ```
-metadata_create(type="CustomMetadata", fullName="Trigger_Action.TA_Lead_CalculateScore_BI", metadata={...})
+metadata_create(type="CustomMetadata", metadata=[{"fullName": "Trigger_Action.TA_Lead_CalculateScore_BI", ...}])
 ```
 
 ---

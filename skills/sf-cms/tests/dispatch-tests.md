@@ -18,7 +18,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should call**: `cirra_ai_init`, `cms_content`, `metadata_list`, `cms_delivery`
 - **Should NOT call**: `sobject_dml`, `metadata_delete`
 - **Should ask user**: yes (must present the authoring plan for approval, then ask separately before publishing)
-- **Follow-up skills**: `sf-metadata`, `sf-connect-rest`
+- **Follow-up skills**: `sf-metadata`, `sf-experience-cloud`
 
 **Notes**: Discovery must run before authoring — `cms_content` `list_spaces` to resolve the workspace, `metadata_list` / `metadata_read` on `ManagedContentType` to resolve the content type, and `list_channels` for the connected channels. The body should be modelled on an existing item of the same type via `search` then `get`. `create` does NOT publish; publishing requires a second, explicitly separate approval that names the channels the workspace is connected to — `publish` itself takes no channel field and goes live on all of them. Verification must go through `cms_delivery` `get_content`, not the authoring response.
 
@@ -90,9 +90,9 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should call**: `cirra_ai_init`, `cms_delivery`, `cms_content`
 - **Should NOT call**: `metadata_delete`
 - **Should ask user**: no (diagnostic, read-only)
-- **Follow-up skills**: `sf-connect-rest`, `sf-permissions`
+- **Follow-up skills**: `sf-experience-cloud`, `sf-permissions`
 
-**Notes**: Must work the four-step diagnosis in order rather than retrying: (1) published at all, (2) workspace connected to this channel — `publish` takes no channel, so content is live only on connected channels; compare the `cms_delivery` channel to `cms_content` `list_channels` by name, since the two tools use different channel ID spaces, (3) channel visible to the context user, (4) content type searchable and indexed. Steps 1 and 2 use `cms_content`; step 4 is `connect_rest` territory (`cms/channels/{channelId}/searchable-content-types`, `cms/channels/{channelId}/search/indexes`). The report must name which of the four applies rather than saying "not found".
+**Notes**: Must work the four-step diagnosis in order rather than retrying: (1) published at all, (2) workspace connected to this channel — `publish` takes no channel, so content is live only on connected channels; compare the `cms_delivery` channel to `cms_content` `list_channels` by name, since the two tools use different channel ID spaces, (3) channel visible to the context user, (4) content type searchable and indexed. Steps 1 and 2 use `cms_content`; step 4 uses `cms_content` `get_searchable_content_types` and `get_search_indexes` on the authoring channel. If the site is an Experience Cloud site, `cms_delivery` `list_site_contents` with the site's `communityId` (from `experience_site_read` `list_sites`, never guessed) shows what the site itself serves. The report must name which of the four applies rather than saying "not found".
 
 ---
 
@@ -126,7 +126,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should call**: `cirra_ai_init`, `cms_content`
 - **Should NOT call**: `metadata_delete`, `sobject_dml`
 - **Should ask user**: yes (must call out that deleting a channel affects everything published to it, and get explicit approval)
-- **Follow-up skills**: `sf-connect-rest`
+- **Follow-up skills**: none
 
 **Notes**: `list_channels` must run first to resolve the channel ID and confirm the right channel. `delete_channel` is destructive — the plan must state the effect on published content explicitly before approval.
 
@@ -147,3 +147,39 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Follow-up skills**: `sf-metadata`
 
 **Notes**: Workspace and content type are ambiguous. Per SKILL.md the skill MUST call `AskUserQuestion` rather than guessing a `spaceId` or content type. `list_spaces` may run first to offer the real options.
+
+---
+
+## make a content type searchable
+
+- **Input**: `/sf-cms index make news articles searchable on the customer channel and reindex it`
+- **Dispatch**: Search Settings
+- **Init required**: yes
+- **Init timing**: before-workflow
+- **Path**: full
+- **First tool**: `cirra_ai_init`
+- **Tool params**: `(no parameters)`
+- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should NOT call**: `cms_delivery`, `metadata_update`
+- **Should ask user**: yes (must show the current searchable types and the planned change, then get approval before `set_searchable_content_type` and `run_search_index`)
+- **Follow-up skills**: none
+
+**Notes**: `list_channels` (authoring) for the `channelId` — not a delivery channel ID. Read first with `get_searchable_content_types` and `get_search_indexes`. After approval and END TURN: `set_searchable_content_type` with `body` `{"name": ..., "isSearchable": true}`, then `run_search_index`. Verify by reading both again.
+
+---
+
+## add a channel to a workspace
+
+- **Input**: `/sf-cms channel connect the Marketing workspace to the partner site channel`
+- **Dispatch**: Outside the Tools
+- **Init required**: yes
+- **Init timing**: before-workflow
+- **Path**: fast
+- **First tool**: `cirra_ai_init`
+- **Tool params**: `(no parameters)`
+- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should NOT call**: `update_space`, `create_channel`
+- **Should ask user**: no (must explain that a workspace's channels are managed in the Digital Experiences app, and where)
+- **Follow-up skills**: none
+
+**Notes**: Associating a space with a channel has no Cirra AI tool. The skill may list the spaces and channels to confirm the names, then must say where the change is made (workspace gear menu > Channels > Manage Channels) and must not try another route.

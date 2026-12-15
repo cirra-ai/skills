@@ -181,8 +181,11 @@ soql_query(
 
 ## Test Bulk Update
 
-Via MCP: `bulk_query` the IDs, then `bulk_dml(operation="update", records=[{"Id": ..., "Description": ...}, ...])`.
-Inside a test class:
+Via MCP, when every record gets the same value: an update by filter. Preview
+with `bulk_dml(operation="update", sObject="Account", whereClause="Name LIKE 'BulkTest%'", set={"Description": "Bulk updated"})`,
+then run the same call with `expectedCount` set to the count the user approved.
+For a different value per record, `bulk_query` the IDs and pass
+`records=[{"Id": ..., "Description": ...}, ...]`. Inside a test class:
 
 ```apex
 // Update all test records - triggers fire again

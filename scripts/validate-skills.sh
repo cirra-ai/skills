@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
-# Validate agent skill directories using skills-ref.
+# Validate agent skill directories using skills-ref, and check the MCP tool
+# calls in non-skill docs that an agent runs against the server (MCP_DOC_DIRS).
 #
 # Usage:
-#   scripts/validate-skills.sh           # validate all skills
-#   scripts/validate-skills.sh --staged  # validate only skills with staged changes (pre-commit)
-#   scripts/validate-skills.sh --strict  # treat warnings as errors
+#   scripts/validate-skills.sh                    # validate all skills
+#   scripts/validate-skills.sh --staged           # validate only skills with staged changes (pre-commit)
+#   scripts/validate-skills.sh --strict           # treat warnings as errors
+#   scripts/validate-skills.sh --mcp-server prod  # check MCP calls against prod (default: develop)
+#   scripts/validate-skills.sh --mcp-server none  # static MCP checks only, no network
+#   scripts/validate-skills.sh --offline-ok       # if the tool catalog can't be fetched, warn and
+#                                                 # run the static MCP checks only (pre-commit)
+#
+# The MCP check fetches the server's public tool catalog (GET /v1/mcp/tools) once
+# per run. CI checks pull requests against develop; the publish workflows check
+# against prod; the other server's catalog is loaded as well, to recognize the
+# tools only it has. Without --offline-ok, an unreachable catalog fails the run.
 
 set -uo pipefail
 
@@ -13,14 +23,27 @@ SKILLS_REF_PKG="git+https://github.com/agentskills/agentskills.git#subdirectory=
 MIN_PYTHON_MINOR=11  # skills-ref requires Python >= 3.11
 STAGED_ONLY=0
 STRICT=0
+MCP_SERVER="develop"
+OFFLINE_OK=0
 
-for arg in "$@"; do
-  case "$arg" in
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --staged) STAGED_ONLY=1 ;;
     --strict) STRICT=1 ;;
-    *) echo "unknown argument: $arg" >&2; exit 1 ;;
+    --offline-ok) OFFLINE_OK=1 ;;
+    --mcp-server)
+      if [[ $# -lt 2 ]]; then echo "--mcp-server needs a value: develop, prod or none" >&2; exit 1; fi
+      MCP_SERVER="$2"; shift ;;
+    --mcp-server=*) MCP_SERVER="${1#--mcp-server=}" ;;
+    *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
+  shift
 done
+
+case "$MCP_SERVER" in
+  develop|prod|none) ;;
+  *) echo "--mcp-server must be develop, prod or none, not '$MCP_SERVER'" >&2; exit 1 ;;
+esac
 
 # ── Check Python version ─────────────────────────────────────────────────────
 
@@ -103,14 +126,60 @@ else
   skill_dirs=("${all_skill_dirs[@]}")
 fi
 
-# In --staged mode, zero matching dirs is fine (no skill files were staged).
+# ── Find non-skill docs with MCP tool calls ──────────────────────────────────
+
+# The integration test plans are run by an agent against a live org, so their
+# tool calls must match the Cirra AI MCP Server schema just like a skill's. The
+# shared references are copied into every skill by sync-plugin-skills.sh; the
+# checker skips those copies and checks the originals here. Neither is a skill,
+# so only scripts/check_mcp_signatures.py runs on them.
+MCP_DOC_DIRS=("tests/integration" "shared/references")
+
+mcp_doc_dirs=()
+for rel in "${MCP_DOC_DIRS[@]}"; do
+  [[ -d "$REPO_ROOT/$rel" ]] || continue
+  if [[ $STAGED_ONLY -eq 1 && -z "$(git -C "$REPO_ROOT" diff --cached --name-only -- "$rel")" ]]; then
+    continue
+  fi
+  mcp_doc_dirs+=("$rel")
+done
+
+# In --staged mode, zero matching dirs is fine (nothing to check was staged).
 # In full-validation mode, zero skills means something is misconfigured.
 if [[ ${#skill_dirs[@]} -eq 0 ]]; then
-  if [[ $STAGED_ONLY -eq 1 ]]; then
+  if [[ $STAGED_ONLY -eq 0 ]]; then
+    echo "error: no skills found under $REPO_ROOT/skills — expected at least one SKILL.md" >&2
+    exit 1
+  fi
+  if [[ ${#mcp_doc_dirs[@]} -eq 0 ]]; then
     exit 0
   fi
-  echo "error: no skills found under $REPO_ROOT/skills — expected at least one SKILL.md" >&2
-  exit 1
+fi
+
+# ── MCP tool catalog ─────────────────────────────────────────────────────────
+
+# Fetch the catalog once into a temp dir; every checker run below reads it from there.
+MCP_ARGS=()
+if [[ "$MCP_SERVER" != "none" ]]; then
+  MCP_CATALOG_DIR="$(mktemp -d)"
+  trap 'rm -rf "$MCP_CATALOG_DIR"' EXIT
+  # --offline-ok lets a run go on without the other server's catalog (a warning); the
+  # checker runs below need it too, or they would refuse the same missing catalog.
+  OFFLINE_ARGS=()
+  if [[ $OFFLINE_OK -eq 1 ]]; then OFFLINE_ARGS=(--offline-ok); fi
+  if fetch_output=$(python3 "$REPO_ROOT/scripts/check_mcp_signatures.py" --server "$MCP_SERVER" \
+      --catalog-dir "$MCP_CATALOG_DIR" ${OFFLINE_ARGS[@]+"${OFFLINE_ARGS[@]}"} --fetch-only 2>&1); then
+    printf '%s\n' "$fetch_output"
+    MCP_ARGS=(--server "$MCP_SERVER" --catalog-dir "$MCP_CATALOG_DIR" ${OFFLINE_ARGS[@]+"${OFFLINE_ARGS[@]}"})
+  elif [[ $OFFLINE_OK -eq 1 ]]; then
+    printf '%s\n' "$fetch_output" >&2
+    echo "warning: checking MCP calls without the $MCP_SERVER tool catalog (static checks only)" >&2
+  else
+    printf '%s\n' "$fetch_output" >&2
+    echo "error: the $MCP_SERVER tool catalog is needed to check MCP calls." >&2
+    echo "  Offline? Re-run with --offline-ok (static checks only) or --mcp-server none." >&2
+    exit 1
+  fi
 fi
 
 # ── Custom checks ─────────────────────────────────────────────────────────────
@@ -125,12 +194,21 @@ fi
 # and honors an inline `md-api-names: allow` waiver. See scripts/check_md_api_names.py.
 # MCP tool calls in skill Markdown must match the Cirra AI MCP Server schemas
 # (soql_query/tooling_api_query take sObject/fields/whereClause, delete uses
-# recordIds, ...). Honors an inline `mcp-signatures: allow` waiver. See
+# recordIds, ...) and, with a catalog, the live server's tools and parameters.
+# Honors an inline `mcp-signatures: allow` waiver. See
 # scripts/check_mcp_signatures.py and shared/references/cirra-mcp-tools.md.
 custom_errors() {
-  local dir="$1"
+  local dir="$1" mcp_output mcp_rc
   python3 "$REPO_ROOT/scripts/check_md_api_names.py" "$dir" 2>/dev/null
-  python3 "$REPO_ROOT/scripts/check_mcp_signatures.py" "$dir" 2>/dev/null | grep -v '^MCP signatures OK$' || true
+  # Judge the MCP checker by exit status: 1 means findings (printed on stdout);
+  # anything else is a crash or a missing catalog, which must not pass silently.
+  mcp_output=$(python3 "$REPO_ROOT/scripts/check_mcp_signatures.py" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} "$dir" 2>&1)
+  mcp_rc=$?
+  if [[ $mcp_rc -eq 1 ]]; then
+    printf '%s\n' "$mcp_output" | grep -v -e '^$' -e 'MCP signature problem(s) found$' -e '^warning: ' || true
+  elif [[ $mcp_rc -ne 0 ]]; then
+    echo "scripts/check_mcp_signatures.py exited with status $mcp_rc: $mcp_output"
+  fi
 }
 
 # Returns warnings for a skill dir (one per line, no trailing newline).
@@ -164,8 +242,11 @@ PYEOF
 
 errors=0
 warnings=0
+doc_errors=0
 
-for dir in "${skill_dirs[@]}"; do
+# skill_dirs can be empty in --staged mode when only MCP doc dirs were staged.
+# The ${a[@]+"${a[@]}"} form keeps `set -u` happy on bash 3.2 (macOS).
+for dir in ${skill_dirs[@]+"${skill_dirs[@]}"}; do
   rel="${dir#"$REPO_ROOT"/}"
 
   # Run skills-ref validator
@@ -232,6 +313,24 @@ for dir in "${skill_dirs[@]}"; do
   fi
 done
 
+# Non-skill docs: MCP signatures only. Judge by exit status so a checker crash
+# (which prints nothing on stdout) fails the run instead of passing silently.
+for rel in ${mcp_doc_dirs[@]+"${mcp_doc_dirs[@]}"}; do
+  doc_output=$(cd "$REPO_ROOT" && python3 scripts/check_mcp_signatures.py ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} "$rel" 2>/dev/null)
+  doc_rc=$?
+  if [[ $doc_rc -eq 0 ]]; then
+    echo "✓  $rel (MCP signatures)"
+    continue
+  fi
+  echo "✗  $rel (MCP signatures)"
+  if [[ -n "$doc_output" ]]; then
+    printf '%s\n' "$doc_output" | sed 's/^/   error: /'
+  else
+    echo "   error: scripts/check_mcp_signatures.py exited with status $doc_rc"
+  fi
+  doc_errors=$((doc_errors + 1))
+done
+
 if [[ $warnings -gt 0 ]]; then
   echo ""
   echo "  $warnings skill(s) with warnings"
@@ -242,7 +341,12 @@ if [[ $errors -gt 0 ]]; then
   echo "  $errors skill(s) with errors"
 fi
 
-if [[ $errors -gt 0 ]]; then
+if [[ $doc_errors -gt 0 ]]; then
+  echo ""
+  echo "  $doc_errors doc folder(s) with MCP signature errors"
+fi
+
+if [[ $errors -gt 0 || $doc_errors -gt 0 ]]; then
   exit 1
 fi
 

@@ -47,7 +47,7 @@ A cleanup script (`99_cleanup.md`) tears down all test artifacts.
 5. Run 02_validate_artifacts.md  → data queries always; validators always
                                     deployment validation only if 01b passed
 6. Run 03_update_artifacts.md    → bulk update always
-                                    upsert only if custom ExternalId__c exists
+                                    upsert only if 1b.18 created CirraTest_Ext_Id__c
 7. Run 04_audit_and_report.md    → only if 01b passed; otherwise partial report
 8. Run 99_cleanup.md             → always safe to run; pattern-based deletes
 9. Fill in REPORT_TEMPLATE.md    → structured output, not assembled from memory

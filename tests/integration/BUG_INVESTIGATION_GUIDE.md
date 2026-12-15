@@ -180,9 +180,9 @@ error instead of a score.
 2. Is the error "not found in the org"?
    ├─ YES → The component name is wrong or wasn't deployed
    │  Action: Verify the component exists:
-   │  - For Apex: tooling_api_query(sObject="ApexClass", whereClause="Name = '...'")
+   │  - For Apex: tooling_api_query(sObject="ApexClass", fields=["Id", "Name"], whereClause="Name = '...'")
    │  - For Flow: metadata_list(type="Flow")
-   │  - For LWC: tooling_api_query(sObject="LightningComponentBundle", ...)
+   │  - For LWC: tooling_api_query(sObject="LightningComponentBundle", fields=["Id", "DeveloperName"], whereClause="DeveloperName = '...'")
    │  If not found, the deployment in Phase 1b likely failed. Mark as BLOCKED.
    └─ NO → continue
 

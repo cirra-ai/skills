@@ -15,3 +15,7 @@
 # backticks inside markdown tables, and the next sync overwrites local edits.
 AGENTS.shared.md
 .claude/settings.json
+
+# Plugin eval mocks: each file's body is a tool result, returned to Claude
+# verbatim. Reformatting it as Markdown would change what the tool returns.
+plugins/*/evals/**/mocks/

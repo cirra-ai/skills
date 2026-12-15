@@ -35,8 +35,10 @@ jobs:
         with:
           python-version: "3.11"
 
+      # Pull requests are checked against the develop server's live tool catalog
+      # (the server the skills are built for); the publish workflows check prod.
       - name: Validate skill directories
-        run: bash scripts/validate-skills.sh
+        run: bash scripts/validate-skills.sh --mcp-server develop
 
   package-openai:
     runs-on: ubuntu-latest

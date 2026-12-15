@@ -290,14 +290,14 @@ if (!previewOnly && totalRecords > 0) {
 Using SOQL date literals via Cirra AI MCP Server:
 
 Records created today:
-soql_query(query="SELECT Id FROM Account WHERE CreatedDate = TODAY AND Name LIKE 'Test%'")
+soql_query(sObject="Account", fields=["Id"], whereClause="CreatedDate = TODAY AND Name LIKE 'Test%'")
 
 Records created in the last hour:
-soql_query(query="SELECT Id FROM Account WHERE CreatedDate = LAST_N_HOURS:1 AND Name LIKE 'Test%'")
+soql_query(sObject="Account", fields=["Id"], whereClause="CreatedDate = LAST_N_HOURS:1 AND Name LIKE 'Test%'")
 
 Records created this week:
-soql_query(query="SELECT Id FROM Account WHERE CreatedDate = THIS_WEEK AND Name LIKE 'Test%'")
+soql_query(sObject="Account", fields=["Id"], whereClause="CreatedDate = THIS_WEEK AND Name LIKE 'Test%'")
 
 Then delete the records:
-sobject_dml(operation="delete", sobjectType="Account", records=[...])
+sobject_dml(operation="delete", sObject="Account", recordIds=[...])
 */

@@ -100,13 +100,12 @@ For `metadata_create` deployments start from `assets/json-deployment-reference.m
 
 ## Cross-Skill Integration
 
-| Related Skill   | When to Use                                                             |
-| --------------- | ----------------------------------------------------------------------- |
-| sf-apex         | Create @InvocableMethod for complex logic or external callouts          |
-| sf-lwc          | Create screen components for custom UI                                  |
-| sf-metadata     | Deploy custom objects BEFORE flows                                      |
-| sf-connect-rest | Named Credentials / External Services an HTTP Callout action depends on |
-| sf-data         | Create test data AFTER the flow is deployed                             |
+| Related Skill | When to Use                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| sf-apex       | Create @InvocableMethod for complex logic or external callouts                                                                                                                                               |
+| sf-lwc        | Create screen components for custom UI                                                                                                                                                                       |
+| sf-metadata   | Deploy custom objects BEFORE flows. Named Credential / External Credential metadata can be deployed too, but the secret is not in a retrieve and is set in Setup; a metadata deploy is not a working callout |
+| sf-data       | Create test data AFTER the flow is deployed                                                                                                                                                                  |
 
 sf-flow deploys its own flows through the Cirra AI MCP Server (`metadata_create` / `metadata_update`, then `metadata_update` on `FlowDefinition` to activate) — there is no separate deploy skill.
 

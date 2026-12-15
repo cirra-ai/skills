@@ -3,6 +3,7 @@ name: Publish Skill
 # Publish a single skill update without a full release.
 #
 # What it does:
+#   0. Checks every MCP tool call in skills/ against the prod server's tool catalog
 #   1. Bumps the plugin patch version in plugin.json
 #   2. Bumps the skill's patch version in SKILL.md
 #   3. Syncs skills into plugins/
@@ -52,6 +53,13 @@ jobs:
             echo "::error::SKILL.md not found for '${SKILL}'"
             exit 1
           fi
+
+      # Published skills run against the production server, so every MCP call
+      # they show must exist there. CI checks pull requests against develop; a
+      # skill that needs a develop-only tool or parameter blocks publishing
+      # until prod has it. Runs before anything is bumped or pushed.
+      - name: Check MCP tool calls against the prod server
+        run: python3 scripts/check_mcp_signatures.py skills shared/references --server prod
 
       - name: Bump plugin patch version
         id: version

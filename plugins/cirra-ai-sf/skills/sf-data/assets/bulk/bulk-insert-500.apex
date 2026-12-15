@@ -215,5 +215,5 @@ System.debug('Cleanup complete');
 
 System.debug('');
 System.debug('MCP Cleanup Commands:');
-System.debug('soql_query(query="SELECT Id FROM Account WHERE Name LIKE \'BatchTest%\'") via Cirra AI MCP');
-System.debug('sobject_dml(operation="delete", sobjectType="Account", records=[...]) via Cirra AI MCP');
+System.debug('bulk_query(sObject="Account", fields=["Id"], whereClause="Name LIKE \'BatchTest%\'") via Cirra AI MCP');
+System.debug('bulk_dml(operation="delete", sObject="Account", recordIds=[...]) via Cirra AI MCP');

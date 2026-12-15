@@ -27,4 +27,6 @@ if [[ -n "$staged_plugin_skills" ]] && [[ -z "$staged_source_skills" ]]; then
 fi
 
 # ── Validate skills ──────────────────────────────────────────────────────────
-exec bash "$REPO_ROOT/scripts/validate-skills.sh" --staged
+# MCP calls are checked against the develop server's tool catalog, as in CI.
+# Offline, the hook warns and runs the static checks only instead of blocking.
+exec bash "$REPO_ROOT/scripts/validate-skills.sh" --staged --mcp-server develop --offline-ok

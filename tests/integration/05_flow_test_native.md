@@ -471,7 +471,7 @@ metadata_create(type="FlowTest", metadata=[{
   ]
 }])
 
-metadata_update(type="FlowTest", fullName="Cirra_Probe_Gap_Check", patch=[
+metadata_update(type="FlowTest", fullName="Cirra_Probe_Gap_Check", upsert=False, patch=[
   {"op": "replace",
    "path": "/testPoints/1/assertions/0/conditions/0/rightValue/stringValue",
    "value": "Low"}])

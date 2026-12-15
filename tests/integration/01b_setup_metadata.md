@@ -405,6 +405,35 @@ Expected artifacts: `cirraTestContactList.html/js/css/js-meta.xml`
 
 ---
 
+## Custom Fields
+
+### 1b.18 Create Field — External ID (Account)
+
+**Command**: `/sf-metadata`
+
+**Prompt**: Create a unique, case-insensitive Text(40) External ID field on
+Account, API name `CirraTest_Ext_Id__c`, label "CirraTest Ext Id". Step 3.12
+upserts Accounts by it.
+
+```
+sobject_field_create(
+  sObject="Account",
+  fieldName="CirraTest_Ext_Id__c",
+  fieldType="Text",
+  label="CirraTest Ext Id",
+  description="Integration test external ID; removed by 99_cleanup.md",
+  properties={"length": 40, "externalId": true, "unique": true, "caseSensitive": false}
+)
+```
+
+| Check                                | Expected                                               | Result |
+| ------------------------------------ | ------------------------------------------------------ | ------ |
+| Field created                        | `sobject_field_create` returns success                 |        |
+| External ID and unique               | `sobject_describe(sObject="Account")` shows both on it |        |
+| Readable by the connected user (FLS) | Field appears in the describe result (FLS was granted) |        |
+
+---
+
 ## Phase 1b Summary
 
 | Category       | Artifacts                                                                                                               | Count | Status |
@@ -413,5 +442,6 @@ Expected artifacts: `cirraTestContactList.html/js/css/js-meta.xml`
 | Apex Triggers  | CirraTest_AccountTrigger + TA_CirraTest_Account_SetDefaults                                                             | 2     |        |
 | Flows          | Account_Before_Save, Opp_After_Save_Task, Case_Intake_Screen, VIP_Contact_Tasks, Stale_Opp_Cleanup, Order_Event_Handler | 6     |        |
 | LWC Components | cirraTestAccountDashboard, cirraTestAccountForm, cirraTestRecordSelector, cirraTestConfirmModal, cirraTestContactList   | 5     |        |
+| Custom Fields  | Account.CirraTest_Ext_Id\_\_c (External ID, unique)                                                                     | 1     |        |
 
 **Proceed to Phase 2** (validate all artifacts).

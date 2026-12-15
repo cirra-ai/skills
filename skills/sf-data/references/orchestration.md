@@ -45,12 +45,12 @@ CAUSE: the object has not been created in this org yet
 FIX:   sf-metadata (sobject_create) first, then sf-data
 ```
 
-| Error                                      | Cause                                                                          | Fix                                                                                                                                                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SObject type 'X' not supported`           | Object does not exist in the org                                               | sf-metadata `sobject_create` first                                                                                                                                                                         |
-| `INVALID_FIELD: No such column 'Field__c'` | Field missing **or** FLS hides it — Salesforce returns the same error for both | Query `FieldDefinition` before saying the field does not exist. In schema: grant Read (and Edit to write) via `permission_set_update`. Not in schema: sf-metadata `sobject_field_create`, which grants FLS |
-| `REQUIRED_FIELD_MISSING`                   | Required field not set                                                         | `sobject_describe`, include every required field                                                                                                                                                           |
-| `FIELD_CUSTOM_VALIDATION_EXCEPTION`        | Validation rule fired                                                          | Use values that satisfy the rule (sf-metadata can show it)                                                                                                                                                 |
+| Error                                      | Cause                                                                          | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SObject type 'X' not supported`           | Object does not exist in the org                                               | sf-metadata `sobject_create` first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `INVALID_FIELD: No such column 'Field__c'` | Field missing **or** FLS hides it — Salesforce returns the same error for both | Query `FieldDefinition` with `tooling_api_query` before saying the field does not exist. If it is in the schema, the connected user lacks Read (and Edit, to write it). Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change. Hand the grant to sf-provisioning only when they ask for it. If it is absent from `FieldDefinition`, it is not on the object: sf-metadata `sobject_field_create` |
+| `REQUIRED_FIELD_MISSING`                   | Required field not set                                                         | `sobject_describe`, include every required field                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `FIELD_CUSTOM_VALIDATION_EXCEPTION`        | Validation rule fired                                                          | Use values that satisfy the rule (sf-metadata can show it)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ---
 
@@ -61,7 +61,7 @@ exercises it:
 
 ```
 1. sf-apex   → tooling_api_dml / metadata_create: trigger + handler class
-2. sf-flow   → metadata_create(type="Flow"): record-triggered flow, then activate
+2. sf-flow   → metadata_create(type="Flow", metadata=[...]): record-triggered flow, then activate
 3. sf-data   ◀── seed records now — triggers and flows fire on insert
 4. run_tests → Apex / Flow tests confirm behaviour
 ```
@@ -111,11 +111,12 @@ run across more than one chunk with room to spare.
 | sf-flow     | → sf-data  | "Create Opportunities with StageName = 'Closed Won'" |
 | sf-metadata | → sf-data  | After creating the object/field, seed sample records |
 
-| From sf-data | To skill      | When                                                                   |
-| ------------ | ------------- | ---------------------------------------------------------------------- |
-| sf-data      | → sf-metadata | Describe or fix an object (`INVALID_FIELD`, missing External ID field) |
-| sf-data      | → sf-apex     | The seed data needs a deployed test class or an Apex data fix          |
-| sf-data      | → sf-flow     | A flow fault path fired during the insert                              |
+| From sf-data | To skill          | When                                                                                 |
+| ------------ | ----------------- | ------------------------------------------------------------------------------------ |
+| sf-data      | → sf-metadata     | Describe or fix an object (`INVALID_FIELD`, missing External ID field)               |
+| sf-data      | → sf-apex         | The seed data needs a deployed test class or an Apex data fix                        |
+| sf-data      | → sf-flow         | A flow fault path fired during the insert                                            |
+| sf-data      | → sf-provisioning | A field exists but the connected user lacks access, and the user asked for the grant |
 
 ---
 
@@ -161,7 +162,8 @@ After testing, clean up in reverse order:
 1. sf-data   → delete test records (children before parents)
 2. sf-flow   → deactivate or remove the test flow (metadata_update / metadata_delete)
 3. sf-apex   → remove temporary classes/triggers (tooling_api_dml delete / metadata_delete)
-4. sf-metadata → remove temporary fields/objects (metadata_delete)
+4. sf-metadata → remove temporary fields/objects (metadata_delete; repeat with confirmDelete=true
+   only after the user approves, having seen what uses them)
 ```
 
 **Cleanup command:**

@@ -413,8 +413,8 @@ fresh; never round-trip a raw read-back. See SKILL.md Lesson 4 / 4.5.
 overwrite an active version in place.
 
 ```
-# ❌ Fails when latest version is Active:
-metadata_update(type="Flow", metadata=[{...}])
+# ❌ Fails when latest version is Active (a plain update, upsert=False):
+metadata_update(type="Flow", metadata=[{...}], upsert=False)
 
 # ✅ Creates a NEW version instead of overwriting the active one:
 metadata_update(type="Flow", metadata=[{...}], upsert=True)

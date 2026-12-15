@@ -9,6 +9,8 @@ on:
     paths:
       - "skills/**"
       - "shared/assets/**"
+      - "shared/references/**"
+      - "scripts/sync-plugin-skills.sh"
   workflow_dispatch:
 
 permissions:

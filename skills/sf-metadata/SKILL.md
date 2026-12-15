@@ -3,7 +3,7 @@ name: sf-metadata
 plugin: cirra-ai-sf
 argument-hint: '[create|update|delete|clone|describe] {ObjectName|FieldName|type} ...'
 metadata:
-  version: 2.3.4
+  version: 2.4.7
 description: >
   Salesforce metadata operations expert. Use when creating custom objects, fields, validation
   rules, record types, permission sets, or querying org metadata structures via the Cirra AI
@@ -83,6 +83,7 @@ Modify existing metadata components in an org.
      fullName="Region",
      patch=[{ "op": "add", "path": "/customValue/-",
               "value": { "fullName": "APAC", "label": "APAC", "default": false, "isActive": true } }],
+     upsert=False,
      sf_user="<sf_user>"
    )
    ```
@@ -97,9 +98,12 @@ Modify existing metadata components in an org.
 Remove metadata from an org.
 
 1. **Identify the target** — which metadata component to delete
-2. **Confirm with user** — always confirm before deleting (destructive operation)
-3. **Delete** — use `metadata_delete` with the metadata type and fullName
-4. **Verify** — confirm the metadata was removed
+2. **Check what uses it** (`CustomField` and `CustomObject` only) — call `metadata_delete` without `confirmDelete`. It deletes nothing and returns `DELETE_NOT_CONFIRMED` with the components that use each item: reports, flows, Apex classes and others.
+3. **Confirm with user** — always confirm before deleting (destructive operation). For a field or an object, show what step 2 returned: each component that uses it, and that it will lose the field (a report that groups by the field loses its grouping).
+4. **Delete** — use `metadata_delete` with the metadata type and fullName. For `CustomField` and `CustomObject`, repeat the step 2 call with `confirmDelete=true`, and only after the user approved in step 3.
+5. **Verify** — confirm the metadata was removed
+
+Never set `confirmDelete` on your own, for example to save a call. Set it on the first call only when the user explicitly asked to delete the items whatever uses them. Details: [`shared/references/cirra-mcp-tools.md`](../../shared/references/cirra-mcp-tools.md).
 
 ### Describe Object
 
@@ -171,11 +175,12 @@ Several metadata types have a dedicated Cirra tool that does more than the gener
 | Page layout                                                                                                             | `page_layout_clone` or `metadata_create(type="Layout")`                    | `page_layout_update` (JSON Patch, optional rename)   |
 | Permission set                                                                                                          | `metadata_create(type="PermissionSet")`                                    | `permission_set_update` (JSON Patch)                 |
 | ValidationRule, ListView, FlexiPage, QuickAction, CustomTab, CustomApplication, CustomMetadata records, ECA policies, … | `metadata_create`                                                          | `metadata_update` (read → merge → write, or `patch`) |
-| Anything                                                                                                                | —                                                                          | `metadata_delete(type, fullNames)` to remove         |
+| Anything                                                                                                                | —                                                                          | `metadata_delete(type, fullNames)` to remove ⁴       |
 
 ¹ `sobject_create` requires `pluralLabel`, `nameFieldType`, `sharingModel`, and `deploymentStatus`, which CMDT types and Custom Settings do not accept — build those as a `CustomObject` payload through `metadata_create` instead.
 ² `sobject_field_create` grants FLS to the connected user's profile and System Administrator; `metadata_create(type="CustomField")` grants none, leaving the field invisible (see "CRITICAL: Connected-User FLS").
 ³ `record_type_create` handles page-layout assignment (`defaultLayout`, `layoutAssignmentOverrides`) and profile availability (`defaultAvailability`, `availabilityOverrides`) in one call; `metadata_create(type="RecordType")` leaves the record type hidden from every profile.
+⁴ A `CustomField` or `CustomObject` delete without `confirmDelete=true` deletes nothing. Set it only after the user approves the delete, having seen what uses the item, or on the first call when the user asked to delete it whatever uses it (see Delete Metadata).
 
 Discovery: `metadata_describe` (types the org supports), `metadata_list(type)` (components of a type), `metadata_read(type, fullNames, format="json"|"xml"|"source")` (full payload; reading `CustomObject:Obj` returns its children), `sobject_describe`, `tooling_api_query`.
 
@@ -239,13 +244,20 @@ MATCH_DEFINITION_ERROR: Your organization doesn't have access to the following f
 
 `DuplicateRule` is built on `MatchingRule` and is presumed to share this for any field it references, though this hasn't been independently confirmed. Expect other metadata types that validate field references against the connected user's describe() to have their own error shape for the same root cause — when a creation/update error calls a field inaccessible, not found, or invalid in a way that contradicts what `sobject_describe`/the Tooling API shows, suspect connected-user FLS first.
 
-**The same FLS-vs-missing-field trap applies to data tools.** Salesforce SOQL and Bulk API return `INVALID_FIELD: No such column` both when a field is not on the object and when the connected user has no FLS Read. REST describe omits FLS-hidden fields; `FieldDefinition` (View Setup) and Cirra `sobject_describe` list org schema. Do not tell the user a field does not exist until `FieldDefinition` has been checked. If the field is in schema, grant Read (and Edit to write) on this connection. Both a true missing field and an FLS-hidden field happen — do not assume one is more common. Standard fields such as `DoNotCall`, `HasOptedOutOfEmail`, and `HasOptedOutOfFax` are a frequent example of FLS hiding a real field, not proof that every `No such column` is FLS.
+**The same FLS-vs-missing-field trap applies to data tools.** Salesforce SOQL and Bulk API return `INVALID_FIELD: No such column` both when a field is not on the object and when the connected user has no FLS Read. REST describe omits FLS-hidden fields; `FieldDefinition` queried with `tooling_api_query` (View Setup) and Cirra `sobject_describe` list org schema. `soql_query` on `FieldDefinition` goes through REST and leaves out the same hidden fields, so do not use it for this check, or to list an object's fields. Do not tell the user a field does not exist until `FieldDefinition` has been checked. If the field is in schema, the connected user lacks Read (or Edit, to write it) on that field. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change. (See "Granting the connected user access" below.) Both a true missing field and an FLS-hidden field happen — do not assume one is more common. Standard fields such as `DoNotCall`, `HasOptedOutOfEmail`, and `HasOptedOutOfFax` are a frequent example of FLS hiding a real field, not proof that every `No such column` is FLS.
 
 **How to avoid it:**
 
 - Always create new fields with `sobject_field_create`, never `metadata_create(type="CustomField", ...)`. `sobject_field_create` grants read-only FLS to System Administrator and to the connected user's own profile by default (see the Phase 3 example below), which is exactly what's needed here.
-- If a field was created some other way (bulk data load, another tool, or an older org where this default didn't apply), and you hit any of the shapes above, do **not** assume a relationship-name collision or a syntax error. Grant FLS on the field to the connected user's profile first (`sobject_field_update` with `flsUpdates`), then retry.
+- If a field was created some other way (bulk data load, another tool, or an older org where this default didn't apply), and you hit any of the shapes above, do **not** assume a relationship-name collision or a syntax error. The connected user may lack FLS on that field. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change.
 - This is a real, separate credit-cost line item beyond the Phase 3.5 permission-set strategy — it applies even when the end-user plan grants FLS entirely through permission sets, because a permission set only helps a user who is _assigned_ it, and the connected user usually holds neither that permission set nor an assignment to it.
+
+**Granting the connected user access.** The connected user is the Salesforce user the Cirra AI connection runs as, often an integration user. Widening its access is the user's decision, never a step you take to get a change past an error:
+
+- **After a missing-access error:** Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change.
+- **When the user asks for the grant:** show the exact change (which field, object or permission, on which profile or permission set, at what level). Once they approve it, grant exactly that, on the profile or permission set the user named (`sobject_field_update` with `flsUpdates` for a profile; `permission_set_update` for a permission set), then run the change that failed again. Never add access to another permission set, group or profile the connected user holds: everyone who holds it gets the access too.
+- The user's approval of that change is the only guard: no tool asks for a confirmation, and the server does not refuse the grant. Full rules: "Changes to the connected user's own access" in `../../shared/references/cirra-mcp-tools.md`.
+- `sobject_field_create` granting FLS on a field it creates is part of creating that field, which the user asked for. It is the one exception to this rule, and it covers only the new field: list in your plan which profiles get read or edit access to it, the connected user's profile included, so the approval of the field covers that access too.
 
 ---
 
@@ -425,6 +437,7 @@ metadata_update(
   type="ValidationRule",
   fullName="Invoice__c.Amount_Positive",
   patch=[{ "op": "replace", "path": "/errorMessage", "value": "Amount must be greater than zero" }],
+  upsert=False,
   sf_user="<sf_user>"
 )
 ```
@@ -691,12 +704,12 @@ Parameters:
 
 ### 7. Metadata Discovery and Deletion
 
-| Tool                | Required            | Notes                                                                                                                      |
-| ------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `metadata_describe` | `verbose`           | Lists the metadata types the org supports (`verbose=true` adds directory, suffix, child types)                             |
-| `metadata_list`     | `type`              | Lists components of a type (optionally by folder) — cheapest existence check                                               |
-| `metadata_read`     | `type`, `fullNames` | Full payload; `format="xml"` (retrieve files) or `"source"` (DX source files); reading `CustomObject:Obj` returns children |
-| `metadata_delete`   | `type`, `fullNames` | Destructive — confirm with the user first                                                                                  |
+| Tool                | Required            | Notes                                                                                                                                                                              |
+| ------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metadata_describe` | `verbose`           | Lists the metadata types the org supports (`verbose=true` adds directory, suffix, child types)                                                                                     |
+| `metadata_list`     | `type`              | Lists components of a type (optionally by folder) — cheapest existence check                                                                                                       |
+| `metadata_read`     | `type`, `fullNames` | Full payload; `format="xml"` (retrieve files) or `"source"` (DX source files); reading `CustomObject:Obj` returns children                                                         |
+| `metadata_delete`   | `type`, `fullNames` | Destructive — confirm with the user first. `CustomField` / `CustomObject`: `confirmDelete=true` only after the user approves, having seen what uses the item (see Delete Metadata) |
 
 ---
 
@@ -736,22 +749,22 @@ Parameters:
 
 ## Common Errors
 
-| Error                                                                                               | Fix                                                                                                                                                                                                                                    |
-| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cannot deploy to required field`                                                                   | Remove from fieldPermissions (auto-visible)                                                                                                                                                                                            |
-| `Field does not exist`                                                                              | Create Permission Set with field access                                                                                                                                                                                                |
-| `SObject type 'X' not supported`                                                                    | Deploy metadata first                                                                                                                                                                                                                  |
-| `Element X is duplicated`                                                                           | Check for duplicate field names                                                                                                                                                                                                        |
-| `cirra_ai_init not called`                                                                          | Always call `cirra_ai_init()` FIRST                                                                                                                                                                                                    |
-| `DUPLICATE_DEVELOPER_NAME`                                                                          | FlexiPage name already exists; use `metadata_update` or rename                                                                                                                                                                         |
-| `FIELD_INTEGRITY_EXCEPTION` (vis rule)                                                              | Only EQUAL operator supported in visibility rules                                                                                                                                                                                      |
-| `FIELD_INTEGRITY_EXCEPTION` (`Invalid related list:...` or `Invalid field:... in related list:...`) | Field has no FLS granted to the connected user — grant FLS (`sobject_field_update` with `flsUpdates`) and retry. See "CRITICAL: Connected-User FLS" above                                                                              |
-| `MATCH_DEFINITION_ERROR` (`...doesn't have access to the following fields:...`)                     | Same connected-user FLS problem, on a `MatchingRule`. Same fix. See "CRITICAL: Connected-User FLS" above                                                                                                                               |
-| `INVALID_FIELD` (`No such column`)                                                                  | Field missing **or** FLS hides it from the connected user. Query `FieldDefinition` before saying it does not exist. If it is in schema, grant FLS (`sobject_field_update` with `flsUpdates`). See "CRITICAL: Connected-User FLS" above |
-| `force:recordDetail` not found                                                                      | Use `force:detailPanel` instead                                                                                                                                                                                                        |
-| `Cannot read properties of undefined`                                                               | JSON Patch path is out of bounds; check section index                                                                                                                                                                                  |
-| `DUPLICATE_VALUE` (`ExtlClntAppOauthSettingsId duplicates value on {name}`)                         | The ECA already has an OAuth policy record — `{name}` in the error IS its real `fullName`. Re-run against it. See "External Client Apps (ECA)" below                                                                                   |
-| `INVALID_FIELD` (`We couldn't find permission sets called {id}`)                                    | `commaSeparatedPermissionSet` takes Permission Set **Names**, not `0PS…` IDs, despite the docs. See "External Client Apps (ECA)" below                                                                                                 |
+| Error                                                                                               | Fix                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Cannot deploy to required field`                                                                   | Remove from fieldPermissions (auto-visible)                                                                                                                                                                                                                                                                                                                              |
+| `Field does not exist`                                                                              | Query `FieldDefinition` with `tooling_api_query`. Not in schema: create it with `sobject_field_create`. In schema: the connected user lacks FLS. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change.                                               |
+| `SObject type 'X' not supported`                                                                    | Deploy metadata first                                                                                                                                                                                                                                                                                                                                                    |
+| `Element X is duplicated`                                                                           | Check for duplicate field names                                                                                                                                                                                                                                                                                                                                          |
+| `cirra_ai_init not called`                                                                          | Always call `cirra_ai_init()` FIRST                                                                                                                                                                                                                                                                                                                                      |
+| `DUPLICATE_DEVELOPER_NAME`                                                                          | FlexiPage name already exists; use `metadata_update` or rename                                                                                                                                                                                                                                                                                                           |
+| `FIELD_INTEGRITY_EXCEPTION` (vis rule)                                                              | Only EQUAL operator supported in visibility rules                                                                                                                                                                                                                                                                                                                        |
+| `FIELD_INTEGRITY_EXCEPTION` (`Invalid related list:...` or `Invalid field:... in related list:...`) | Field has no FLS for the connected user. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change. See "Granting the connected user access".                                                                                                             |
+| `MATCH_DEFINITION_ERROR` (`...doesn't have access to the following fields:...`)                     | Same connected-user FLS problem, on a `MatchingRule`. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change.                                                                                                                                          |
+| `INVALID_FIELD` (`No such column`)                                                                  | Field missing **or** FLS hides it from the connected user. Query `FieldDefinition` with `tooling_api_query` before saying it does not exist. If it is in schema, the connected user lacks FLS. Tell the user which access is missing and which Salesforce user lacks it, and end your turn. Do not grant the access unless the user asks for it and approves the change. |
+| `force:recordDetail` not found                                                                      | Use `force:detailPanel` instead                                                                                                                                                                                                                                                                                                                                          |
+| `Cannot read properties of undefined`                                                               | JSON Patch path is out of bounds; check section index                                                                                                                                                                                                                                                                                                                    |
+| `DUPLICATE_VALUE` (`ExtlClntAppOauthSettingsId duplicates value on {name}`)                         | The ECA already has an OAuth policy record — `{name}` in the error IS its real `fullName`. Re-run against it. See "External Client Apps (ECA)" below                                                                                                                                                                                                                     |
+| `INVALID_FIELD` (`We couldn't find permission sets called {id}`)                                    | `commaSeparatedPermissionSet` takes Permission Set **Names**, not `0PS…` IDs, despite the docs. See "External Client Apps (ECA)" below                                                                                                                                                                                                                                   |
 
 ---
 

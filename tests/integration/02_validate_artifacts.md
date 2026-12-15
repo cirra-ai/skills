@@ -89,11 +89,16 @@ using the `/validate-*` and `/sf-data` commands.
 
 **Command**: `/sf-data`
 
-**Prompt**: Query all Accounts where Name starts with 'CirraTest*Account*'. Show
+**Prompt**: Query all Accounts where Name starts with `CirraTest_Account_`. Show
 Id, Name, Industry, AnnualRevenue, BillingCity.
 
 ```
-soql_query(query="SELECT Id, Name, Industry, AnnualRevenue, BillingCity FROM Account WHERE Name LIKE 'CirraTest_Account_%' ORDER BY Name ASC")
+soql_query(
+  sObject="Account",
+  fields=["Id", "Name", "Industry", "AnnualRevenue", "BillingCity"],
+  whereClause="Name LIKE 'CirraTest_Account_%'",
+  orderBy="Name ASC"
+)
 ```
 
 | Check                            | Expected                                               | Result |
@@ -112,7 +117,12 @@ soql_query(query="SELECT Id, Name, Industry, AnnualRevenue, BillingCity FROM Acc
 **Prompt**: Query Accounts with their related Contacts using a subquery.
 
 ```
-soql_query(query="SELECT Id, Name, (SELECT Id, FirstName, LastName, Title FROM Contacts) FROM Account WHERE Name LIKE 'CirraTest_Account_%' ORDER BY Name ASC")
+soql_query(
+  sObject="Account",
+  fields=["Id", "Name", "(SELECT Id, FirstName, LastName, Title FROM Contacts)"],
+  whereClause="Name LIKE 'CirraTest_Account_%'",
+  orderBy="Name ASC"
+)
 ```
 
 | Check                              | Expected                   | Result |
@@ -130,7 +140,12 @@ soql_query(query="SELECT Id, Name, (SELECT Id, FirstName, LastName, Title FROM C
 **Prompt**: Query Contacts with their parent Account name.
 
 ```
-soql_query(query="SELECT Id, FirstName, LastName, Title, Account.Name, Account.Industry FROM Contact WHERE Account.Name LIKE 'CirraTest_Account_%' ORDER BY Account.Name, LastName")
+soql_query(
+  sObject="Contact",
+  fields=["Id", "FirstName", "LastName", "Title", "Account.Name", "Account.Industry"],
+  whereClause="Account.Name LIKE 'CirraTest_Account_%'",
+  orderBy="Account.Name, LastName"
+)
 ```
 
 | Check                          | Expected | Result |
@@ -148,7 +163,13 @@ soql_query(query="SELECT Id, FirstName, LastName, Title, Account.Name, Account.I
 **Prompt**: Get Account count and total AnnualRevenue grouped by Industry.
 
 ```
-soql_query(query="SELECT Industry, COUNT(Id) numAccounts, SUM(AnnualRevenue) totalRevenue FROM Account WHERE Name LIKE 'CirraTest_Account_%' GROUP BY Industry ORDER BY COUNT(Id) DESC")
+soql_query(
+  sObject="Account",
+  fields=["Industry", "COUNT(Id) numAccounts", "SUM(AnnualRevenue) totalRevenue"],
+  whereClause="Name LIKE 'CirraTest_Account_%'",
+  groupBy="Industry",
+  orderBy="COUNT(Id) DESC"
+)
 ```
 
 | Check                         | Expected                                               | Result |
@@ -164,7 +185,11 @@ soql_query(query="SELECT Industry, COUNT(Id) numAccounts, SUM(AnnualRevenue) tot
 **Command**: `/sf-data`
 
 ```
-soql_query(query="SELECT Id, Name FROM Account WHERE Id IN (SELECT AccountId FROM Opportunity WHERE StageName = 'Closed Won') AND Name LIKE 'CirraTest_%'")
+soql_query(
+  sObject="Account",
+  fields=["Id", "Name"],
+  whereClause="Id IN (SELECT AccountId FROM Opportunity WHERE StageName = 'Closed Won') AND Name LIKE 'CirraTest_%'"
+)
 ```
 
 | Check                                      | Expected | Result |
@@ -179,7 +204,11 @@ soql_query(query="SELECT Id, Name FROM Account WHERE Id IN (SELECT AccountId FRO
 **Command**: `/sf-data`
 
 ```
-soql_query(query="SELECT Id, Name FROM Account WHERE Id NOT IN (SELECT AccountId FROM Case WHERE AccountId != null) AND Name LIKE 'CirraTest_Account_%'")
+soql_query(
+  sObject="Account",
+  fields=["Id", "Name"],
+  whereClause="Id NOT IN (SELECT AccountId FROM Case WHERE AccountId != null) AND Name LIKE 'CirraTest_Account_%'"
+)
 ```
 
 | Check                               | Expected                 | Result |
@@ -194,7 +223,18 @@ soql_query(query="SELECT Id, Name FROM Account WHERE Id NOT IN (SELECT AccountId
 **Command**: `/sf-data`
 
 ```
-soql_query(query="SELECT Id, Subject, Who.Name, What.Name, TYPEOF Who WHEN Contact THEN FirstName, LastName, Email WHEN Lead THEN Name, Company END FROM Task WHERE Subject LIKE 'CirraTest_%' LIMIT 20")
+soql_query(
+  sObject="Task",
+  fields=[
+    "Id",
+    "Subject",
+    "Who.Name",
+    "What.Name",
+    "TYPEOF Who WHEN Contact THEN FirstName, LastName, Email WHEN Lead THEN Name, Company END"
+  ],
+  whereClause="Subject LIKE 'CirraTest_%'",
+  limit=20
+)
 ```
 
 | Check                                  | Expected | Result |
@@ -210,7 +250,7 @@ soql_query(query="SELECT Id, Subject, Who.Name, What.Name, TYPEOF Who WHEN Conta
 **Command**: `/sf-data`
 
 ```
-soql_query(query="SELECT COUNT(Id) total FROM Account WHERE Name LIKE 'CirraTest_Bulk_%'")
+soql_query(sObject="Account", fields=["COUNT(Id) total"], whereClause="Name LIKE 'CirraTest_Bulk_%'")
 ```
 
 | Check       | Expected | Result |
@@ -227,7 +267,17 @@ soql_query(query="SELECT COUNT(Id) total FROM Account WHERE Name LIKE 'CirraTest
 Contacts, Opportunities, and Cases.
 
 ```
-soql_query(query="SELECT Name, (SELECT Name, Title FROM Contacts), (SELECT Name, StageName FROM Opportunities), (SELECT Subject, Status FROM Cases) FROM Account WHERE Name LIKE 'CirraTest_Hierarchy_%' ORDER BY Name")
+soql_query(
+  sObject="Account",
+  fields=[
+    "Name",
+    "(SELECT Name, Title FROM Contacts)",
+    "(SELECT Name, StageName FROM Opportunities)",
+    "(SELECT Subject, Status FROM Cases)"
+  ],
+  whereClause="Name LIKE 'CirraTest_Hierarchy_%'",
+  orderBy="Name"
+)
 ```
 
 | Check                       | Expected | Result |

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Cirra AI Salesforce Experience Cloud"
+  short_description: "List, create, and publish Salesforce Experience Cloud sites using Cirra AI"
+  icon_small: "./assets/icon-small.png"
+  icon_large: "./assets/icon-large.png"
+  brand_color: "#4068EB"
+  default_prompt: "Use $sf-experience-cloud to list, create, and publish Salesforce Experience Cloud sites, and to see which CMS content a site serves."

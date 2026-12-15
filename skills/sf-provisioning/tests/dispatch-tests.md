@@ -56,7 +56,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: yes (must confirm new user identity fields — firstName/lastName/username/email — and approve plan)
 - **Follow-up skills**: `sf-permissions`
 
-**Notes**: Mirror workflow reads the model user via `user_describe` (profile, license, role, locale and all permission set assignments in one call); `soql_query` is used for the username-availability check. `user_create` uses `template=<model user>` to clone profile/locale. CRITICAL: clones do NOT copy permission set assignments — each PS the model user has must be re-assigned via `permission_set_assignments` (`add`).
+**Notes**: Mirror workflow reads the model user's record via `user_describe` (`ProfileId`, `UserRoleId`, locale) and its permission set assignments via `soql_query` on `PermissionSetAssignment`, because `user_describe` does not return them; `soql_query` is also used for the username-availability check. `user_create` uses `template=<model user>` to clone profile/locale. CRITICAL: clones do NOT copy permission set assignments — each PS the model user has must be re-assigned via `permission_set_assignments` (`add`).
 
 ---
 

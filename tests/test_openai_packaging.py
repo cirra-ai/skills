@@ -147,7 +147,11 @@ def test_read_frontmatter_without_pyyaml(monkeypatch):
     skill_md = REPO_ROOT / "skills" / "sf-apex" / "SKILL.md"
     fm, body = packager.read_frontmatter(skill_md)
     assert isinstance(fm["metadata"], dict)
-    assert fm["metadata"]["version"] == "2.2.2"
+    # Compare with the version line itself, not a pinned value that every bump breaks.
+    version_line = next(
+        line for line in skill_md.read_text(encoding="utf-8").splitlines() if line.strip().startswith("version:")
+    )
+    assert fm["metadata"]["version"] == version_line.split(":", 1)[1].strip().strip("'\"")
     assert "Apex" in fm["description"]
     assert body.lstrip().startswith("#")
 

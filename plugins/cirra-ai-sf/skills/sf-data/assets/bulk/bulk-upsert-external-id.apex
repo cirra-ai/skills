@@ -121,11 +121,11 @@ Example records:
 
 STEP 2: Run upsert via Cirra AI MCP Server
 
-sobject_dml(operation="upsert", sobjectType="Account", externalIdField="External_Id__c", records=[...])
+sobject_dml(operation="upsert", sObject="Account", externalIdField="External_Id__c", records=[...])
 
 NOTES:
 • The External_Id__c field must exist and be marked as External ID in Salesforce
-• To use standard Id field as the external ID: externalIdField="Id"
+• Upsert cannot match on the standard Id field; for records you have Ids for, use operation="update" (see below)
 • Records must include the external ID field
 */
 
@@ -180,22 +180,25 @@ CON-003,Bob,Johnson,bob.johnson@example.com,EXT-002
 
 Note: Use "Account.External_Id__c" to reference parent by External ID
 
-sobject_dml(operation="upsert", sobjectType="Contact", externalIdField="External_Id__c", records=[...]) via Cirra AI MCP
+sobject_dml(operation="upsert", sObject="Contact", externalIdField="External_Id__c", records=[...]) via Cirra AI MCP
 */
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// EXAMPLE: UPSERT WITH STANDARD ID (Update existing records)
+// EXAMPLE: UPDATE BY SALESFORCE ID (existing records only)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /*
-When you have Salesforce IDs (from export), use Id as the external ID:
+When you have Salesforce IDs (from export), the records already exist, so update them.
+Upsert cannot match on Id: its records may not carry an Id, and it needs a field
+marked as External ID.
 
 Example updates.csv:
 Id,Name,Industry,AnnualRevenue
 001XXXXXXXXXXXX1,Updated Account One,Technology,1500000
 001XXXXXXXXXXXX2,Updated Account Two,Healthcare,2500000
 
-sobject_dml(operation="upsert", sobjectType="Account", externalIdField="Id", records=[...]) via Cirra AI MCP
+sobject_dml(operation="update", sObject="Account", records=[...]) via Cirra AI MCP
+(more than 200 rows: bulk_dml(operation="update", sObject="Account", records=[...]) instead)
 */
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -206,14 +209,14 @@ sobject_dml(operation="upsert", sobjectType="Account", externalIdField="Id", rec
 FULL SYNC WORKFLOW:
 
 1. Export current data from Salesforce
-   soql_query(query="SELECT External_Id__c, Name, Industry FROM Account WHERE External_Id__c != null") via Cirra AI MCP
+   soql_query(sObject="Account", fields=["External_Id__c", "Name", "Industry"], whereClause="External_Id__c != null") via Cirra AI MCP
 
 2. Generate sync data from external system (your process)
    - Include External_Id__c for each record
    - Include all fields to update/insert
 
 3. Upsert the sync data
-   sobject_dml(operation="upsert", sobjectType="Account", externalIdField="External_Id__c", records=[...]) via Cirra AI MCP
+   sobject_dml(operation="upsert", sObject="Account", externalIdField="External_Id__c", records=[...]) via Cirra AI MCP
 */
 
 // ═══════════════════════════════════════════════════════════════════════════════

@@ -77,25 +77,26 @@
 | 1b.15 | cirraTestRecordSelector             |        | /165  |          |
 | 1b.16 | cirraTestConfirmModal               |        | /165  |          |
 | 1b.17 | cirraTestContactList                |        | /165  |          |
+| 1b.18 | Account.CirraTest_Ext_Id\_\_c       |        | n/a   |          |
 
 ### Phase 2 — Validate Artifacts
 
 #### Data Tests
 
-| Step | Description                    | Status | Evidence |
-| ---- | ------------------------------ | ------ | -------- |
-| 2.1  | Query Accounts                 |        |          |
-| 2.2  | Query Contacts + parent        |        |          |
-| 2.3  | Opportunity pipeline           |        |          |
-| 2.4  | Bulk count (CirraTest*Bulk*\*) |        |          |
-| 2.5  | Query Cases                    |        |          |
-| 2.6  | Query Leads                    |        |          |
-| 2.7  | Query Tasks + Who              |        |          |
-| 2.8  | Query Events                   |        |          |
-| 2.9  | Semi-join (Accounts with Opps) |        |          |
-| 2.10 | Anti-join (Accounts no Opps)   |        |          |
-| 2.11 | Polymorphic (Task WhoId)       |        |          |
-| 2.12 | Hierarchy traversal            |        |          |
+| Step | Description                     | Status | Evidence |
+| ---- | ------------------------------- | ------ | -------- |
+| 2.1  | Query Accounts                  |        |          |
+| 2.2  | Query Contacts + parent         |        |          |
+| 2.3  | Opportunity pipeline            |        |          |
+| 2.4  | Bulk count (`CirraTest_Bulk_*`) |        |          |
+| 2.5  | Query Cases                     |        |          |
+| 2.6  | Query Leads                     |        |          |
+| 2.7  | Query Tasks + Who               |        |          |
+| 2.8  | Query Events                    |        |          |
+| 2.9  | Semi-join (Accounts with Opps)  |        |          |
+| 2.10 | Anti-join (Accounts no Opps)    |        |          |
+| 2.11 | Polymorphic (Task WhoId)        |        |          |
+| 2.12 | Hierarchy traversal             |        |          |
 
 #### Metadata Tests
 
@@ -238,6 +239,7 @@ Severity levels:
 | Apex Triggers  |       |
 | Flows          |       |
 | LWC Components |       |
+| Custom Fields  |       |
 
 ---
 
@@ -249,6 +251,7 @@ Severity levels:
 | Apex classes/triggers |         |         |                |
 | Flows                 |         |         |                |
 | LWC components        |         |         |                |
+| Custom fields         |         |         |                |
 | Local files           |         |         |                |
 
 ---
