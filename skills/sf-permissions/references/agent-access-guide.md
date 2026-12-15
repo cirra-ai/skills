@@ -37,7 +37,7 @@ metadata_update(type="PermissionSet", fullName="Sales_Agent_Users", patch=[{"op"
 permission_set_assignments(operation="add", permissionSets=["Case_Assist_Access"], users=["jane@company.com"])
 ```
 
-To revoke, `replace` the entry's `enabled` with `false` or `remove` it (`{"op": "remove", "path": "/agentAccesses/0"}` — index from `metadata_read`).
+To revoke, `replace` the entry's `enabled` with `false` or `remove` it (`{"op": "remove", "path": "/agentAccesses/0", "value": null}` — index from `metadata_read`; `permission_set_update` requires `value` even on `remove`).
 
 ---
 
