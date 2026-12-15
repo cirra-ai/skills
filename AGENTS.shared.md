@@ -734,7 +734,13 @@ Request an automated review **only when both are true**:
    `mcp__github__pull_request_read` (`method: "get_reviews"` and
    `"get_comments"` — a reviewer can post either way). If one exists — the
    reviewer ran on its own, or the PR went back to draft and was marked ready
-   again — do not request another.
+   again — do not request another. A `review-pr` comment newer than the PR's
+   last commit means a review was already requested (the user or a repo's
+   own workflow may have posted it): do not post another.
+
+When both are true, request the review yourself, in every repo, **without
+asking first**. That is the user's standing request (see "Review requests in
+Claude Code" below for how Claude Code lets the call through).
 
 **Do not request a review** when you create a PR, when you push, after you fix
 findings, or while the PR is a draft. A second review happens only when the
@@ -743,11 +749,17 @@ that on its own; you still handle its findings as described below.
 
 How to request:
 
-- **Bugbot:** post `review-pr` as a top-level PR comment
-  (`mcp__github__add_issue_comment`, or `gh api` with
-  `repos/{owner}/{repo}/issues/{number}/comments`). That word starts a
-  background automation job, "Cursor Automation: Review PR". It can take a
-  minute to start and several minutes to finish. It posts its findings as PR
+- **Bugbot:** post `review-pr` as a top-level PR comment, with exactly this
+  command (it matches the team allow rule; do not quote `review-pr` or reorder
+  the flags):
+
+  ```bash
+  gh api -X POST repos/cirra-ai/<repo>/issues/<number>/comments -f body=review-pr
+  ```
+
+  `mcp__github__add_issue_comment` does the same where a session has it.
+  `review-pr` starts a background automation job, "Cursor Automation: Review
+  PR". It can take a minute to start and several minutes to finish. It posts its findings as PR
   comments and, if applicable, approves the PR, both as Bugbot. Post
   `review-pr` once: do not post it again while the job is starting or
   running, and do not post `bugbot run` or `cursor review` instead.
@@ -1080,6 +1092,27 @@ opening a pull request unless the user asks for one. The rule in "Git Push /
 Merge Rules" that opens a draft PR once a change is ready for CI and review is
 that request, standing for every task in every Cirra AI repo: open the draft
 when the change is ready, without asking first.
+
+### Review requests in Claude Code
+
+Posting `review-pr` as described in "Requesting a review" is a standing
+request from the user, in every Cirra AI repo: post it without asking. Two
+team settings in `cirra-ai/processes/claude/settings.json` let that one call
+through Claude Code's permission check:
+
+- the allow rule
+  `Bash(gh api -X POST repos/cirra-ai/*/issues/*/comments -f body=review-pr)`,
+  which matches that command and no other comment. In auto mode a narrow
+  allow rule like this one is applied before the classifier runs
+  ([Configure auto mode](https://code.claude.com/docs/en/auto-mode-config));
+- an `autoMode.allow` entry that describes the same action in words. Auto
+  mode's classifier reads `autoMode` from user and managed settings, not from
+  a repo's `.claude/settings.json` (same page), so it takes effect through
+  `claude/deploy.py` on a developer machine and through server-managed
+  settings everywhere else.
+
+If the call is still refused, end the turn with it, so Claude Code shows it to
+the user. Do not post the comment another way.
 
 ### Hooks
 
