@@ -36,6 +36,17 @@ APEX_METADATA_TYPES = ("ApexClass", "ApexTrigger")
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# The type a code body declares, for a payload that does not name it:
+# a tooling_api_dml update sends only `Body`, with the record's `recordId`.
+# An ApexClass body declares a class, an interface, or an enum.
+_DECLARED_TYPE_RE = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|private|global|virtual|abstract|with\s+sharing|without\s+sharing|inherited\s+sharing)\s+)*"
+    r"(?:class|interface|enum)\s+(\w+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_DECLARED_TRIGGER_RE = re.compile(r"^\s*trigger\s+(\w+)\s+on\b", re.IGNORECASE | re.MULTILINE)
+
 
 # ═══════════════════════════════════════════════════════════════════════
 # Code body extraction
@@ -83,8 +94,29 @@ def _extract_code_body(tool: str, params: dict[str, Any]) -> tuple[str, str, str
             body = record.get("Body", record.get("body", ""))
             full_name = record.get("Name", record.get("FullName", record.get("fullName", "")))
             api_version = _parse_version(record.get("ApiVersion", record.get("apiVersion")))
+        if not full_name:
+            full_name = _declared_name(metadata_type, body) or str(params.get("recordId") or "")
 
     return metadata_type, body, full_name, api_version
+
+
+def _declared_name(metadata_type: str, body: Any) -> str:
+    """The name the body declares for itself, or "" when it declares none.
+
+    Comments and string literals are blanked first, so a declaration commented
+    out above the real one is not taken for it. An ApexClass body may declare
+    a class, an interface, or an enum.
+    """
+    if not isinstance(body, str):
+        return ""
+    if _SCRIPT_DIR not in sys.path:
+        sys.path.insert(0, _SCRIPT_DIR)
+    from validate_apex import _strip_comments, _strip_strings
+
+    code = "\n".join(_strip_strings(line) for line in _strip_comments(body.split("\n")))
+    pattern = _DECLARED_TRIGGER_RE if metadata_type == "ApexTrigger" else _DECLARED_TYPE_RE
+    match = pattern.search(code)
+    return match.group(1) if match else ""
 
 
 # ═══════════════════════════════════════════════════════════════════════

@@ -33,6 +33,11 @@ def _allow(context: str = "") -> dict:
     return out
 
 
+def _with_batch_warning(context: str, batch_warning: str) -> str:
+    """Say when only the first item of a batch was scored."""
+    return f"{context}\n\n{batch_warning}" if batch_warning else context
+
+
 def main() -> int:
     try:
         hook_input = json.load(sys.stdin)
@@ -64,20 +69,18 @@ def main() -> int:
         print(json.dumps(_allow()))
         return 0
 
-    # Scored result
-    score = result.get("score", 0)
+    # Scored result. MetadataOperationValidator reports the total as `overall_score`, and each
+    # finding once in `issues` as {category, severity, message, points}. The per-category
+    # `issues` lists hold the same findings as bare strings, so they are not read here.
+    score = result.get("overall_score", 0)
     max_score = result.get("max_score", 1)
-    full_name = result.get("full_name", "metadata")
+    full_name = result.get("full_name") or "metadata"
     metadata_type = result.get("metadata_type", "")
-    categories = result.get("categories", {})
+    batch_warning = result.get("batch_warning", "")
 
     pct = (score / max_score * 100) if max_score > 0 else 0
 
-    # Collect all issues from categories
-    all_issues = []
-    for cat in categories.values():
-        if isinstance(cat, dict):
-            all_issues.extend(cat.get("issues", []))
+    all_issues = [i for i in result.get("issues", []) if isinstance(i, dict)]
 
     # Critical issues → allow with prominent warning (never block)
     critical = [i for i in all_issues if i.get("severity") == "critical"]
@@ -93,16 +96,15 @@ def main() -> int:
             f"Critical issues to fix:\n"
             + "\n".join(lines)
         )
-        print(json.dumps(_allow(context)))
+        print(json.dumps(_allow(_with_batch_warning(context, batch_warning))))
         return 0
 
     # Below threshold — allow with advisory warning
     if pct < THRESHOLD_PCT:
-        warnings = [i for i in all_issues if i.get("severity") == "warning"]
-        top = warnings[:4]
+        top = all_issues[:4]
         issue_lines = [f"• {i['message']}" for i in top]
-        if len(warnings) > 4:
-            issue_lines.append(f"• ...and {len(warnings) - 4} more issues")
+        if len(all_issues) > 4:
+            issue_lines.append(f"• ...and {len(all_issues) - 4} more issues")
         summary = "\n".join(issue_lines)
 
         context = (
@@ -111,7 +113,7 @@ def main() -> int:
             f"{score}/{max_score} ({pct:.0f}% — threshold is {THRESHOLD_PCT}%). "
             f"Consider fixing before deploying:\n{summary}"
         )
-        print(json.dumps(_allow(context)))
+        print(json.dumps(_allow(_with_batch_warning(context, batch_warning))))
         return 0
 
     # Pass — allow with score summary
@@ -123,7 +125,13 @@ def main() -> int:
         stars = "⭐⭐⭐"
 
     label = f"{metadata_type}:{full_name}" if metadata_type else full_name
-    print(json.dumps(_allow(f"✅ Metadata validation passed for '{label}': {score}/{max_score} {stars}")))
+    context = f"✅ Metadata validation passed for '{label}': {score}/{max_score} {stars}"
+    if all_issues:
+        notes = [f"• {i['message']}" for i in all_issues[:4]]
+        if len(all_issues) > 4:
+            notes.append(f"• ...and {len(all_issues) - 4} more")
+        context += "\nWorth a look:\n" + "\n".join(notes)
+    print(json.dumps(_allow(_with_batch_warning(context, batch_warning))))
     return 0
 
 

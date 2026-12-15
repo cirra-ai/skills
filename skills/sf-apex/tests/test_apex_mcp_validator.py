@@ -154,3 +154,71 @@ class TestApiVersionAwareness:
         r = self._deploy(None)
         msgs = [i["message"] for i in r.get("issues", []) if i.get("severity") == "MODERATE"]
         assert any("SECURITY_ENFORCED" in m for m in msgs)
+
+
+class TestNameFromBody:
+    """A tooling_api_dml update sends only Body and recordId: the name comes from the code."""
+
+    def _tooling_update(self, sobject: str, body: str) -> dict:
+        return ApexMCPValidator().validate(
+            {
+                "tool": "tooling_api_dml",
+                "params": {"operation": "update", "sObject": sobject, "recordId": "01p000000000001AAA", "record": {"Body": body}},
+            }
+        )
+
+    def test_class_name_read_from_the_body(self):
+        r = self._tooling_update("ApexClass", "// helper\n@IsTest(SeeAllData=false) private class AccountServiceTest {}")
+        assert r["full_name"] == "AccountServiceTest"
+
+    def test_trigger_name_read_from_the_body(self):
+        r = self._tooling_update("ApexTrigger", _read_fixture("good_trigger.trigger"))
+        assert r["full_name"]
+        assert r["full_name"] != "01p000000000001AAA"
+
+    def test_record_id_when_the_body_declares_no_name(self):
+        r = self._tooling_update("ApexClass", "System.debug('anonymous');")
+        assert r["full_name"] == "01p000000000001AAA"
+
+    def test_class_declared_in_a_comment_is_skipped(self):
+        body = (
+            "/*\n"
+            "public class OldService {}\n"
+            "*/\n"
+            "// public class LegacyService {}\n"
+            "public with sharing class AccountService {}"
+        )
+        r = self._tooling_update("ApexClass", body)
+        assert r["full_name"] == "AccountService"
+
+    def test_trigger_declared_in_a_comment_is_skipped(self):
+        body = (
+            "/*\n"
+            "trigger OldTrigger on Account (before insert) {}\n"
+            "*/\n"
+            "trigger AccountTrigger on Account (before insert) {}"
+        )
+        r = self._tooling_update("ApexTrigger", body)
+        assert r["full_name"] == "AccountTrigger"
+
+    def test_record_id_when_the_only_declaration_is_commented_out(self):
+        r = self._tooling_update("ApexClass", "/* public class OldService {} */\nSystem.debug('x');")
+        assert r["full_name"] == "01p000000000001AAA"
+
+    def test_interface_name_read_from_the_body(self):
+        r = self._tooling_update("ApexClass", "global interface AccountService {}")
+        assert r["full_name"] == "AccountService"
+
+    def test_enum_name_read_from_the_body(self):
+        r = self._tooling_update("ApexClass", "public enum Season { WINTER, SPRING }")
+        assert r["full_name"] == "Season"
+
+    def test_outer_class_wins_over_a_later_interface(self):
+        body = "public with sharing class AccountService {\n    public interface Inner {}\n}"
+        r = self._tooling_update("ApexClass", body)
+        assert r["full_name"] == "AccountService"
+
+    def test_interface_declared_in_a_comment_is_skipped(self):
+        body = "/*\npublic interface OldService {}\n*/\npublic interface AccountService {}"
+        r = self._tooling_update("ApexClass", body)
+        assert r["full_name"] == "AccountService"
