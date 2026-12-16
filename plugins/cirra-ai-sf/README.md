@@ -49,8 +49,6 @@ The Cirra AI MCP Server's tools read and change the Salesforce orgs you connect.
 - **Change access:** create, activate, deactivate and freeze users, and reset or unlock their passwords; assign and remove permission sets; edit permission sets and profiles; add and remove members of public groups, queues and roles; and set field-level security.
 - **Send:** trigger password-reset emails from Salesforce to its users, and open pull requests in the source repository connected to Lifecycle Center.
 
-No tool makes payments.
-
 ## What data it sends
 
 - **To the Cirra AI MCP Server (`mcp.cirra.ai`).** Each tool call sends its arguments — for example a SOQL query, record values, or metadata — to Cirra AI, which runs it against the Salesforce org you connected and returns the result to Claude. Salesforce data passes through Cirra AI's infrastructure and may appear briefly in transient operational logs and short-lived response caches. See the [Cirra AI Privacy Policy](https://cirra.ai/legal/privacy-policy/).
