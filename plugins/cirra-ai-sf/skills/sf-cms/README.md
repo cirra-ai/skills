@@ -8,7 +8,7 @@ Salesforce CMS skill for AI coding tools. Create, update, clone, publish, and se
 - **Update Content**: Edit existing content through its variant (the editable unit in enhanced CMS workspaces), with a before/after plan shown for approval.
 - **Verify Delivery**: Answer "what is live?" and "why isn't this showing on the site?" with a four-step diagnosis instead of a bare "not found".
 - **Find Content**: Search managed content across workspaces and folders.
-- **Workspace and Channel**: List, create, update, and delete CMS spaces and channels, with the destructive cases called out before approval.
+- **Workspace and Channel**: List, create, update, and delete CMS spaces and channels, and link a space to the channels its content is published on, with the destructive cases called out before approval.
 - **Taxonomy**: Read and set taxonomy term associations on content.
 - **Search Settings**: Choose which content types a channel's search can find, and rebuild the channel's search index.
 
@@ -83,6 +83,7 @@ Creating or updating content never makes it live. The skill asks again before pu
 | Read what is live              | `cms_delivery`                                                                                                          |
 | Published content of a site    | `cms_delivery` (`list_site_contents`)                                                                                   |
 | Channel search settings        | `cms_content` (`get_searchable_content_types`, `set_searchable_content_type`, `get_search_indexes`, `run_search_index`) |
+| Link a workspace to channels   | `cms_content` (`get_space_channels`, `set_space_channels`)                                                              |
 
 ## Requirements
 

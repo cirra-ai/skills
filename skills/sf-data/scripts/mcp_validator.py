@@ -30,13 +30,14 @@ from typing import Any
 # ═══════════════════════════════════════════════════════════════════════
 
 VALID_DML_OPERATIONS = ("insert", "update", "delete", "upsert", "merge")
-# merge(): one main record plus at most 2 records merged into it, up to 200 requests per call,
-# only for these objects. Not every Cirra AI MCP Server offers merge yet: the sobject_dml
-# tool schema lists it when it does.
+# merge(): one main record plus at most 2 records merged into it, only for these objects.
+# Salesforce takes up to 200 merge requests per call; the Cirra AI MCP Server takes 50, so a
+# call finishes before the server stops waiting for it. Not every Cirra AI MCP Server offers
+# merge yet: the sobject_dml tool schema lists it when it does.
 # https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm
 MERGEABLE_SOBJECTS = ("Lead", "Contact", "Account", "Individual")
 MAX_RECORDS_TO_MERGE = 2
-MAX_MERGE_REQUESTS = 200
+MAX_MERGE_REQUESTS = 50
 SOBJECT_NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(__c|__mdt|__e|__b|__x)?$")
 
 PII_PATTERNS = {
