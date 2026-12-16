@@ -86,11 +86,12 @@ Trivial classes (utilities, hello-world, single-purpose test helpers) are exempt
 Validation runs automatically **when this skill is installed as part of the
 `cirra-ai-sf` plugin** — the plugin registers a `PreToolUse` hook in
 `hooks/hooks.json` that fires before every `metadata_create`,
-`metadata_update`, and `tooling_api_dml`. The hook is **advisory**: it always
-returns `permissionDecision: allow` and emits a context message describing
-critical issues (SOQL/DML in loops, injection risks) and AI anti-patterns
-(invalid Java types, hallucinated methods, unsafe Map access). The agent is
-expected to stop on a 🚨 critical message; the hook does not deny the call.
+`metadata_update`, and `tooling_api_dml`. The hook is **advisory**: it emits a
+context message describing critical issues (SOQL/DML in loops, injection
+risks) and AI anti-patterns (invalid Java types, hallucinated methods, unsafe
+Map access), and never approves, denies or changes the call. Claude Code's
+normal permission flow still decides whether the call runs. The agent is
+expected to stop on a 🚨 critical message.
 
 > **Standalone installs do not get the hook.** If you've installed only the
 > sf-apex skill (without the `cirra-ai-sf` plugin's `hooks/hooks.json`), the
@@ -165,14 +166,14 @@ This skill ships Python validation scripts in `scripts/`. The pre-deployment hoo
 
 #### Hook 1: `pre-mcp-validate.py` — pre-deployment (advisory, plugin-only)
 
-Registered in the plugin's `hooks/hooks.json` as a `PreToolUse` hook. Fires before every `metadata_create`, `metadata_update`, and `tooling_api_dml` call **when installed as part of `cirra-ai-sf`**. The script inspects the metadata type and only validates Apex payloads; non-Apex types pass through silently. Every outcome returns `permissionDecision: allow`; the hook surfaces findings via `additionalContext` and relies on the agent to stop on a critical message. Fork the script to return `deny` if hard blocking is required.
+Registered in the plugin's `hooks/hooks.json` as a `PreToolUse` hook. Fires before every `metadata_create`, `metadata_update`, and `tooling_api_dml` call **when installed as part of `cirra-ai-sf`**. The script inspects the metadata type and only validates Apex payloads; non-Apex types pass through silently. The hook surfaces findings via `additionalContext` only: it never approves, denies or changes the call, so Claude Code's permission flow still decides whether the call runs, and the agent is expected to stop on a critical message. Fork the script to return `deny` if hard blocking is required.
 
-| Result                                              | Action                                                     |
-| --------------------------------------------------- | ---------------------------------------------------------- |
-| Critical/High issues (SOQL/DML in loops, injection) | Allows the call; emits a 🚨 critical-issue context message |
-| Score < 70%                                         | Allows the call; emits a ⚠️ advisory context message       |
-| Pass                                                | Allows the call; emits a ✅ score-summary context message  |
-| Non-Apex type (Flow, CustomObject, etc.)            | Passes through silently (no context emitted)               |
+| Result                                              | Context the hook adds               |
+| --------------------------------------------------- | ----------------------------------- |
+| Critical/High issues (SOQL/DML in loops, injection) | A 🚨 critical-issue context message |
+| Score < 70%                                         | A ⚠️ advisory context message       |
+| Pass                                                | A ✅ score-summary context message  |
+| Non-Apex type (Flow, CustomObject, etc.)            | None: the hook prints nothing       |
 
 #### Hook 2: `post-tool-validate.py` — post-write (advisory, not wired by default)
 

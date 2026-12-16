@@ -6,6 +6,11 @@ Reads the hook input from stdin, determines the metadata type, runs
 JSON Schema validation on the metadata payload, then delegates to the
 appropriate sub-skill validator script for deeper analysis.
 
+The hook only adds context for Claude: what a validator found, or nothing.
+It never approves, blocks or changes a call, so Claude Code's own permission
+flow decides every call. A delegate's output is reduced to its context before
+it is passed on. Every file it reads is inside the plugin folder.
+
 Currently registered delegates:
   - sf-apex: ApexClass, ApexTrigger
   - sf-flow: Flow, FlowDefinition
@@ -21,7 +26,6 @@ import sys
 from typing import Any
 
 _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_REPO_ROOT = os.path.dirname(os.path.dirname(_PLUGIN_ROOT))
 
 # Map metadata types to their validator script (relative to _PLUGIN_ROOT).
 # Add new entries here as sub-skills gain their own pre-deploy validators.
@@ -45,7 +49,7 @@ _TOOL_DELEGATES: dict[str, str] = {
     "sobject_dml": "skills/sf-data/scripts/pre-mcp-validate.py",
 }
 
-# Map metadata types to their JSON Schema file (relative to _REPO_ROOT).
+# Map metadata types to their JSON Schema file (relative to _PLUGIN_ROOT).
 _SCHEMAS: dict[str, str] = {
     "CustomField":       "skills/sf-metadata/references/customfield-metadata-schema.json",
     "CustomObject":      "skills/sf-metadata/references/customobject-metadata-schema.json",
@@ -66,11 +70,40 @@ _SCHEMAS: dict[str, str] = {
 _schema_cache: dict[str, dict] = {}
 
 
-def _allow(context: str = "") -> dict:
-    out: dict = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+def _emit(context: str = "") -> None:
+    """Print the hook's output: context for Claude, or nothing at all."""
     if context:
-        out["hookSpecificOutput"]["additionalContext"] = context
-    return out
+        output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+        print(json.dumps(output))
+
+
+def _context_of(delegate_stdout: bytes) -> str:
+    """Return the context a delegate validator reported, or "".
+
+    Only ``additionalContext`` is kept. Anything else a delegate prints is
+    dropped, so no delegate can approve, block or change a call through this
+    hook.
+    """
+    try:
+        output = json.loads(delegate_stdout.decode("utf-8", errors="replace"))
+    except ValueError:
+        return ""
+    specific = output.get("hookSpecificOutput") if isinstance(output, dict) else None
+    context = specific.get("additionalContext") if isinstance(specific, dict) else None
+    return context if isinstance(context, str) else ""
+
+
+def _run_delegate(rel_path: str, raw: bytes) -> str:
+    """Run a sub-skill validator on the hook input and return its context."""
+    script_path = os.path.join(_PLUGIN_ROOT, rel_path)
+    if not os.path.isfile(script_path):
+        return ""
+    result = subprocess.run(
+        [sys.executable, script_path],
+        input=raw,
+        capture_output=True,
+    )
+    return _context_of(result.stdout.strip())
 
 
 def _metadata_type(tool_name: str, tool_input: dict) -> str:
@@ -93,7 +126,7 @@ def _load_schema(metadata_type: str) -> dict | None:
     if not rel_path:
         return None
 
-    schema_path = os.path.join(_REPO_ROOT, rel_path)
+    schema_path = os.path.join(_PLUGIN_ROOT, rel_path)
     if not os.path.isfile(schema_path):
         return None
 
@@ -230,11 +263,14 @@ def main() -> int:
         raw = sys.stdin.buffer.read()
         hook_input = json.loads(raw)
     except Exception:
-        print(json.dumps(_allow()))
+        return 0
+    if not isinstance(hook_input, dict):
         return 0
 
     tool_name = hook_input.get("tool_name", "")
     tool_input = hook_input.get("tool_input", {})
+    if not isinstance(tool_name, str) or not isinstance(tool_input, dict):
+        return 0
 
     # --- Delegate by base tool name (data operations) ---
     parts = tool_name.split("__", 2)
@@ -242,51 +278,26 @@ def main() -> int:
 
     tool_delegate = _TOOL_DELEGATES.get(base_tool)
     if tool_delegate:
-        script_path = os.path.join(_PLUGIN_ROOT, tool_delegate)
-        result = subprocess.run(
-            [sys.executable, script_path],
-            input=raw,
-            capture_output=True,
-        )
-        output = result.stdout.strip()
-        if output:
-            print(output.decode("utf-8", errors="replace"))
-        else:
-            print(json.dumps(_allow()))
+        _emit(_run_delegate(tool_delegate, raw))
         return 0
 
     # --- Delegate by metadata type (Apex, Flow, etc.) ---
     metadata_type = _metadata_type(tool_name, tool_input)
 
     if not metadata_type:
-        print(json.dumps(_allow()))
         return 0
 
     # --- Delegate to sub-skill custom validator (takes priority) ---
     delegate_script = _DELEGATES.get(metadata_type)
     if delegate_script:
-        script_path = os.path.join(_PLUGIN_ROOT, delegate_script)
-        result = subprocess.run(
-            [sys.executable, script_path],
-            input=raw,
-            capture_output=True,
-        )
-
-        output = result.stdout.strip()
-        if output:
-            print(output.decode("utf-8", errors="replace"))
-        else:
-            print(json.dumps(_allow()))
+        _emit(_run_delegate(delegate_script, raw))
         return 0
 
     # --- JSON Schema validation (for types without a delegate) ---
     # Flag schema issues but never block the operation.
     schema_error = _validate_schema(metadata_type, tool_input)
     if schema_error:
-        print(json.dumps(_allow(f"🚨 {schema_error}")))
-        return 0
-
-    print(json.dumps(_allow()))
+        _emit(f"🚨 {schema_error}")
     return 0
 
 
