@@ -157,9 +157,9 @@ convert.
 #### Update by filter
 
 When every record that matches a condition gets the same new values, name the
-records by the condition instead of listing their IDs. No record ID passes
-through the conversation, and the update runs only for the count the user
-approved.
+records by the condition instead of listing their IDs. You pass no record
+IDs: the preview shows at most five matching records (each one's Id, name and
+current values), and the update runs only for the count the user approved.
 
 ```
 # 1. Preview: counts the matching records, writes nothing
