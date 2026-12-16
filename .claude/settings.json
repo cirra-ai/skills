@@ -89,7 +89,8 @@
       "mcp__atlassian__transitionJiraIssue",
       "mcp__atlassian__addWorklogToJiraIssue",
       "mcp__ide__getDiagnostics",
-      "mcp__ide__executeCode"
+      "mcp__ide__executeCode",
+      "Bash(gh api -X POST repos/cirra-ai/*/issues/*/comments -f body=review-pr)"
     ],
     "deny": [
       "Bash(rm -rf *)",

@@ -2,7 +2,7 @@
 name: sf-permissions
 plugin: cirra-ai-sf
 metadata:
-  version: 2.1.8
+  version: 2.1.9
 argument-hint: '[hierarchy|audit|analyze|create|clone|update|delete|assign|profile|agent-access] ...'
 description: >
   Permission Set and Profile analysis, hierarchy viewer, and "Who has X?" auditing. Use when
@@ -335,7 +335,7 @@ permission_set_update(
 )
 ```
 
-**Change or remove an existing entry:** `metadata_read` the PS, locate the entry in the array, then `replace` or `remove` it by index — e.g. `{"op": "replace", "path": "/objectPermissions/3/allowDelete", "value": false}` or `{"op": "remove", "path": "/fieldPermissions/0"}`. Enhanced JSON Pointer paths may also address array children by their `name`/`fullName` key (`/userPermissions/ModifyAllData`); numeric indices always work. Several operations can go in one `patch` array.
+**Change or remove an existing entry:** `metadata_read` the PS, locate the entry in the array, then `replace` or `remove` it by index — e.g. `{"op": "replace", "path": "/objectPermissions/3/allowDelete", "value": false}` or `{"op": "remove", "path": "/fieldPermissions/0", "value": null}`. `value` is required in every operation; send `null` for `remove`, `move` and `copy`. Enhanced JSON Pointer paths may also address array children by their `name`/`fullName` key (`/userPermissions/ModifyAllData`); numeric indices always work. Several operations can go in one `patch` array.
 
 **Fallback:** `sobject_dml` `update`/`upsert` on `ObjectPermissions`/`FieldPermissions` rows (see the fallback under Create) when a patch is not possible. Get the PS record ID first: `soql_query(sObject="PermissionSet", fields=["Id"], whereClause="Name = '<PSName>'")`.
 

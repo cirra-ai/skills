@@ -127,7 +127,7 @@
           },
           "summarized": {
             "type": "boolean",
-            "description": "True when a finished job of more than 10,000 records is reported by its counts: `results` then lists only failed records, at most 50."
+            "description": "True when `results` and `resultCount` cover failed records only, at most 50: for a finished job of more than 10,000 records, and for every update by filter. `successCount` and `errorCount` still count every record."
           },
           "results": {
             "type": "array",
@@ -222,7 +222,7 @@
           },
           "sample": {
             "type": "array",
-            "description": "Update by filter preview: the current values of the `set` fields for up to five matching records.",
+            "description": "Update by filter preview: up to five matching records, each with its Id, its name fields and the current values of the `set` fields.",
             "items": {
               "type": "object",
               "additionalProperties": true
@@ -1079,7 +1079,7 @@
           },
           "cirra_ai_team": {
             "type": "string",
-            "description": "(optional) Cirra team ID or name. For 'switch' and 'set_default' this may be passed without sf_user. A different team means that team's current connection; the team this conversation is already on keeps its connection. Use the literal value '__Personal__' for the personal account. For 'describe', 'reauthenticate' and 'remove' it must be passed together with sf_user. Omit it when this call carries the context_handle from cirra_ai_init."
+            "description": "(optional) Cirra team ID or name. For 'list' and 'add' it names the team whose connections to list, or to add one to, and is passed without sf_user. For 'switch' and 'set_default' this may be passed without sf_user. A different team means that team's current connection; the team this conversation is already on keeps its connection. Use the literal value '__Personal__' for the personal account. For 'describe', 'reauthenticate' and 'remove' it must be passed together with sf_user. Omit it when this call carries the context_handle from cirra_ai_init."
           },
           "context_handle": {
             "type": "string",
