@@ -242,11 +242,11 @@ class TestDmlMerge:
         assert r["status"] == "fail"
         assert any("not both" in m for m in _error_messages(r))
 
-    def test_more_than_200_merge_requests_fail(self):
+    def test_more_than_50_merge_requests_fail(self):
         entry = {"record": {"Id": MAIN_ID}, "recordIds": DUP_IDS[:1]}
-        r = _validate(_sobject_dml("Account", "merge", [], mergeRequests=[entry] * 201))
+        r = _validate(_sobject_dml("Account", "merge", [], mergeRequests=[entry] * 51))
         assert r["status"] == "fail"
-        assert any("at most 200" in m for m in _error_messages(r))
+        assert any("at most 50" in m for m in _error_messages(r))
 
     def test_bad_entry_is_named(self):
         r = _validate(
