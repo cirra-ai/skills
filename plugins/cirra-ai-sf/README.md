@@ -40,6 +40,17 @@ Each skill also works independently without the orchestrator.
 - "Create an ERD diagram for my Sales Cloud data model including Account, Contact, Opportunity, and Lead."
 - "Build a SOQL query that shows me all opportunities closing this quarter with amount over $100K."
 
+## What the Cirra AI server's tools can change
+
+The Cirra AI MCP Server's tools read and change the Salesforce org you connect. Every call runs as the connected Salesforce user, within that user's permissions. These are the tools that delete, publish, change access or send:
+
+- **Delete:** records, including bulk hard deletes that skip the Recycle Bin; metadata such as fields and objects; Apex classes, triggers and other Tooling API records; CMS content and channels; and saved Salesforce connections.
+- **Publish:** CMS content to its channels, Experience Cloud site changes to the site's visitors, and DevOps Center work items to a pipeline stage, which can be production.
+- **Change access:** create, activate, deactivate and freeze users, and reset or unlock their passwords; assign and remove permission sets; edit permission sets and profiles; add and remove members of public groups, queues and roles; and set field-level security.
+- **Send:** password-reset emails to Salesforce users, and pull requests to the source repository connected to DevOps Center.
+
+No tool makes payments.
+
 ## What data it sends
 
 - **To the Cirra AI MCP Server (`mcp.cirra.ai`).** Each tool call sends its arguments — for example a SOQL query, record values, or metadata — to Cirra AI, which runs it against the Salesforce org you connected and returns the result to Claude. Salesforce data passes through Cirra AI's infrastructure and may appear briefly in transient operational logs and short-lived response caches. See the [Cirra AI Privacy Policy](https://cirra.ai/legal/privacy-policy/).
