@@ -45,9 +45,9 @@ Each skill also works independently without the orchestrator.
 The Cirra AI MCP Server's tools read and change the Salesforce orgs you connect. Every call runs as the connected Salesforce user, within that user's permissions. These are the tools that delete, publish, change access or send:
 
 - **Delete:** records, including bulk hard deletes that skip the Recycle Bin; metadata such as fields and objects; Apex classes, triggers and other Tooling API records; CMS content and channels; and saved Salesforce connections.
-- **Publish:** CMS content to its channels, Experience Cloud site changes to the site's visitors, and DevOps Center work items to a pipeline stage, which can be production.
+- **Publish:** CMS content to its channels, Experience Cloud site changes to the site's visitors, and Lifecycle Center work items to a pipeline stage, which can be production.
 - **Change access:** create, activate, deactivate and freeze users, and reset or unlock their passwords; assign and remove permission sets; edit permission sets and profiles; add and remove members of public groups, queues and roles; and set field-level security.
-- **Send:** trigger the sending of a password-reset email to Salesforce users, and pull requests to the source repository connected to Lifecycle Center.
+- **Send:** trigger password-reset emails from Salesforce to its users, and open pull requests in the source repository connected to Lifecycle Center.
 
 No tool makes payments.
 
