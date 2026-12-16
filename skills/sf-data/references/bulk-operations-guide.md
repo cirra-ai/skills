@@ -16,7 +16,7 @@ waiting. Cancel a running job with `job_abort`. Full parameter tables live in
 | Situation                                                                                     | Use                                                 | Why                                                                                                                           |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Up to 200 records to insert / update / upsert / delete                                        | `sobject_dml`                                       | Synchronous, per-record results in the response, one call                                                                     |
-| Same new values on every record a condition picks, more than 200 records or an unknown number | `bulk_dml` update by filter (`whereClause` + `set`) | The preview counts the matches, the update runs only for the approved count, and no record ID passes through the conversation |
+| Same new values on every record a condition picks, more than 200 records or an unknown number | `bulk_dml` update by filter (`whereClause` + `set`) | The preview counts the matches, the update runs only for the approved count, and you list no IDs; the sample shows up to five |
 | More than 200 records, data already in the conversation                                       | `bulk_dml` with inline `records`                    | One job instead of N batches; Salesforce handles chunking                                                                     |
 | More than 200 records, data in a CSV the user has                                             | `bulk_dml` with **no** `records`                    | Opens a job the user fills by uploading the CSV from chat — the file never transits the LLM                                   |
 | Delete more than 200 records by ID                                                            | `bulk_dml(operation="delete", recordIds=…)`         | Records go to the Recycle Bin                                                                                                 |
@@ -101,8 +101,10 @@ the records itself. Parameters and rules:
    )
    ```
 
-   Show the user the count, and any sample values the response carries. Do
-   not query the matching records to show examples: that puts their IDs in the
+   Show the user the count and the `sample`: up to five of the matching
+   records, each with its Id, its name and the current values of the `set`
+   fields, so they can see which records the condition picks. Do not query
+   more of the matching records to show examples: that puts their IDs in the
    conversation, which an update by filter avoids. If the user asks to see
    records, or a field the response does not show, run `soql_query` with the
    same `whereClause`, only the fields they asked about and `limit=5`. Leave
