@@ -7,13 +7,13 @@ targeting supported metadata types (CustomObject, CustomField, ValidationRule,
 RecordType, PermissionSet).
 
 Runs the MetadataOperationValidator scoring pipeline and converts results
-to hook decisions.
+to context for Claude.
 
-Decisions:
-  - Critical issues (schema/required-field failures)  → allow with critical warning
-  - Score < 67%                                       → allow with warning
-  - Pass                                              → allow with score summary
-  - Unsupported type or validator unavailable          → allow silently
+Output (context for Claude only; the hook never approves or blocks the call):
+  - Critical issues (schema/required-field failures)  → critical warning
+  - Score < 67%                                       → warning
+  - Pass                                              → score summary
+  - Unsupported type or validator unavailable          → no output
 """
 
 import json
@@ -26,11 +26,15 @@ sys.path.insert(0, SCRIPT_DIR)
 THRESHOLD_PCT = 67  # advisory warning below this percentage
 
 
-def _allow(context: str = "") -> dict:
-    out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+def _emit(context: str = "") -> None:
+    """Print the hook's output: context for Claude, or nothing at all.
+
+    The hook only reports what it found. It never decides whether the call
+    runs, so Claude Code's own permission flow still applies to every call.
+    """
     if context:
-        out["hookSpecificOutput"]["additionalContext"] = context
-    return out
+        output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+        print(json.dumps(output))
 
 
 def _with_batch_warning(context: str, batch_warning: str) -> str:
@@ -42,7 +46,7 @@ def main() -> int:
     try:
         hook_input = json.load(sys.stdin)
     except (json.JSONDecodeError, Exception):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     tool_name = hook_input.get("tool_name", "")
@@ -59,14 +63,14 @@ def main() -> int:
 
         result = MetadataMCPValidator().validate(validator_input)
     except (ImportError, Exception):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     status = result.get("status", "")
 
     # Not a supported metadata type — skip
     if status in ("skipped", "error"):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     # Scored result. MetadataOperationValidator reports the total as `overall_score`, and each
@@ -82,7 +86,7 @@ def main() -> int:
 
     all_issues = [i for i in result.get("issues", []) if isinstance(i, dict)]
 
-    # Critical issues → allow with prominent warning (never block)
+    # Critical issues → prominent warning (never blocks the call)
     critical = [i for i in all_issues if i.get("severity") == "critical"]
     if critical:
         lines = [f"• {i['message']}" for i in critical[:5]]
@@ -96,10 +100,10 @@ def main() -> int:
             f"Critical issues to fix:\n"
             + "\n".join(lines)
         )
-        print(json.dumps(_allow(_with_batch_warning(context, batch_warning))))
+        _emit(_with_batch_warning(context, batch_warning))
         return 0
 
-    # Below threshold — allow with advisory warning
+    # Below threshold — advisory warning
     if pct < THRESHOLD_PCT:
         top = all_issues[:4]
         issue_lines = [f"• {i['message']}" for i in top]
@@ -113,10 +117,10 @@ def main() -> int:
             f"{score}/{max_score} ({pct:.0f}% — threshold is {THRESHOLD_PCT}%). "
             f"Consider fixing before deploying:\n{summary}"
         )
-        print(json.dumps(_allow(_with_batch_warning(context, batch_warning))))
+        _emit(_with_batch_warning(context, batch_warning))
         return 0
 
-    # Pass — allow with score summary
+    # Pass — score summary
     if pct >= 90:
         stars = "⭐⭐⭐⭐⭐"
     elif pct >= 75:
@@ -131,7 +135,7 @@ def main() -> int:
         if len(all_issues) > 4:
             notes.append(f"• ...and {len(all_issues) - 4} more")
         context += "\nWorth a look:\n" + "\n".join(notes)
-    print(json.dumps(_allow(_with_batch_warning(context, batch_warning))))
+    _emit(_with_batch_warning(context, batch_warning))
     return 0
 
 
