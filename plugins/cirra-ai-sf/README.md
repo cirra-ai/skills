@@ -10,7 +10,7 @@ Each skill also works independently without the orchestrator.
 
 - **14 skills**, listed below. They load in Claude Chat, Claude Cowork and Claude Code.
 - **The Cirra AI MCP Server** at `https://mcp.cirra.ai/mcp`. You sign in with a Cirra AI account; if you have not connected a Salesforce org yet, you are asked to connect one.
-- **A validation hook** (Claude Cowork and Claude Code only). Before Claude calls `metadata_create`, `metadata_update`, `tooling_api_dml`, `soql_query` or `sobject_dml`, a local Python script checks the request and adds findings for Claude to act on. It does not stop the call.
+- **A validation hook** (Claude Cowork and Claude Code only). Before Claude calls `metadata_create`, `metadata_update`, `tooling_api_dml`, `soql_query` or `sobject_dml`, a local Python script checks the request and adds findings for Claude to act on. It neither stops nor approves the call: Claude Code's usual permission check still applies.
 
 ## Skills
 

@@ -6,11 +6,11 @@ Fires before metadata_create, metadata_update, or tooling_api_dml calls.
 Extracts the Flow XML body from the MCP payload and validates it using
 the 110-point EnhancedFlowValidator.
 
-Decisions:
-  - CRITICAL/HIGH issues (DML in loops, missing fault paths)  → allow with critical warning
-  - Score < 80% (< 88/110)                                    → allow with warning
-  - Pass                                                       → allow with score summary
-  - Non-Flow type or validator unavailable                     → allow silently
+Output (context for Claude only; the hook never approves or blocks the call):
+  - CRITICAL/HIGH issues (DML in loops, missing fault paths)  → critical warning
+  - Score < 80% (< 88/110)                                    → warning
+  - Pass                                                       → score summary
+  - Non-Flow type or validator unavailable                     → no output
 """
 
 import json
@@ -24,11 +24,15 @@ THRESHOLD_PCT = 80  # block advisory below this percentage
 MAX_SCORE = 110
 
 
-def _allow(context: str = "") -> dict:
-    out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+def _emit(context: str = "") -> None:
+    """Print the hook's output: context for Claude, or nothing at all.
+
+    The hook only reports what it found. It never decides whether the call
+    runs, so Claude Code's own permission flow still applies to every call.
+    """
     if context:
-        out["hookSpecificOutput"]["additionalContext"] = context
-    return out
+        output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+        print(json.dumps(output))
 
 
 def _collect_issues(result: dict) -> list:
@@ -65,7 +69,7 @@ def main() -> int:
     try:
         hook_input = json.load(sys.stdin)
     except (json.JSONDecodeError, Exception):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     tool_name = hook_input.get("tool_name", "")
@@ -84,15 +88,15 @@ def main() -> int:
 
         result = FlowMCPValidator().validate(validator_input)
     except (ImportError, Exception):
-        # Validator unavailable — allow through silently
-        print(json.dumps(_allow()))
+        # Validator unavailable — report nothing
+        _emit()
         return 0
 
     status = result.get("status", "")
 
     # Not a Flow type — skip
     if status in ("skipped", "error"):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     # Scored result
@@ -102,7 +106,7 @@ def main() -> int:
     all_issues = _collect_issues(result)
     pct = (score / max_score * 100) if max_score > 0 else 0
 
-    # Critical/High issues → allow with prominent warning (never block)
+    # Critical/High issues → prominent warning (never blocks the call)
     blocking = [i for i in all_issues if i.get("severity") in ("CRITICAL", "HIGH")]
     if blocking:
         lines = []
@@ -118,10 +122,10 @@ def main() -> int:
             f"Critical issues to fix:\n"
             + "\n".join(lines)
         )
-        print(json.dumps(_allow(context)))
+        _emit(context)
         return 0
 
-    # Below threshold — allow with advisory warning
+    # Below threshold — advisory warning
     if pct < THRESHOLD_PCT:
         top = all_issues[:4]
         issue_lines = [f"• {i['message']}" for i in top]
@@ -134,10 +138,10 @@ def main() -> int:
             f"{score}/{max_score} ({pct:.0f}% — threshold is {THRESHOLD_PCT}%). "
             f"Consider fixing before deploying:\n{summary}"
         )
-        print(json.dumps(_allow(context)))
+        _emit(context)
         return 0
 
-    # Pass — allow with score summary
+    # Pass — score summary
     if pct >= 90:
         stars = "⭐⭐⭐⭐⭐"
     elif pct >= 75:
@@ -145,7 +149,7 @@ def main() -> int:
     else:
         stars = "⭐⭐⭐"
 
-    print(json.dumps(_allow(f"✅ Flow validation passed for '{full_name}': {score}/{max_score} {stars}")))
+    _emit(f"✅ Flow validation passed for '{full_name}': {score}/{max_score} {stars}")
     return 0
 
 
