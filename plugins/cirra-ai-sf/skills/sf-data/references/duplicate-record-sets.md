@@ -40,7 +40,7 @@ the export-and-match approach: `bulk_query` the records and compare them with a 
 Read the `sobject_dml` tool's input schema before promising a merge:
 
 - `operation` lists `merge` → the server merges, one group per call.
-- It also has a `mergeRequests` property → one call merges up to 200 groups.
+- It also has a `mergeRequests` property → one call merges up to 50 groups.
 - `merge` is not listed → this Cirra AI MCP Server cannot merge yet. Do steps 2 to 4, then hand
   the user the list of groups. In Lightning Experience, a user with Edit and Delete on the
   object merges a set with its **Compare and Merge** action
@@ -133,7 +133,7 @@ sobject_dml(
 )
 ```
 
-Up to 200 groups per call, when the schema has `mergeRequests`:
+Up to 50 groups per call, when the schema has `mergeRequests`:
 
 ```
 sobject_dml(

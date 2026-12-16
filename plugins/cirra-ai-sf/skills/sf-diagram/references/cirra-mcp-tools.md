@@ -123,7 +123,7 @@ loads data into the context window. See `mcp-pagination.md`.
 | `records`         | insert/update/upsert, merge | Array of records. `update` needs `Id`; `insert`/`upsert` must not carry `Id`. For one `merge`, exactly the main record kept  |
 | `recordIds`       | delete, undelete, merge     | Records to delete, to restore from the Recycle Bin (at most 200), or the 1–2 records merged into the main record             |
 | `externalIdField` | upsert                      | External ID field API name                                                                                                   |
-| `mergeRequests`   | several merges              | Instead of `records` + `recordIds`: up to 200 `{record, recordIds}` merges of the same object, each its own transaction      |
+| `mergeRequests`   | several merges              | Instead of `records` + `recordIds`: up to 50 `{record, recordIds}` merges of the same object, each its own transaction       |
 | `leadConverts`    | convert                     | Up to 100 lead conversions; each needs `leadId` and a converted `convertedStatus`                                            |
 | `dmlOptions`      | no                          | `{ "allOrNone": true }` makes the whole batch fail on any error (default `false`)                                            |
 
