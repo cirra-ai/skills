@@ -6,10 +6,10 @@ Fires before soql_query or sobject_dml calls.  Extracts tool parameters
 from the MCP payload and validates them using the lightweight pass/fail
 MCPDataValidator pipeline.
 
-Decisions:
-  - Errors (missing sObject, >200 records, bad operation) → allow with error context
-  - Warnings only (PII, syntax style)                     → allow with context
-  - Clean pass                                             → allow silently
+Output (context for Claude only; the hook never approves or blocks the call):
+  - Errors (missing sObject, >200 records, bad operation) → error context
+  - Warnings only (PII, syntax style)                     → context
+  - Clean pass                                             → no output
 """
 
 import json
@@ -20,18 +20,22 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
 
-def _allow(context: str = "") -> dict:
-    out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+def _emit(context: str = "") -> None:
+    """Print the hook's output: context for Claude, or nothing at all.
+
+    The hook only reports what it found. It never decides whether the call
+    runs, so Claude Code's own permission flow still applies to every call.
+    """
     if context:
-        out["hookSpecificOutput"]["additionalContext"] = context
-    return out
+        output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+        print(json.dumps(output))
 
 
 def main() -> int:
     try:
         hook_input = json.load(sys.stdin)
     except (json.JSONDecodeError, Exception):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     tool_name = hook_input.get("tool_name", "")
@@ -42,7 +46,7 @@ def main() -> int:
     base_tool = parts[2] if tool_name.startswith("mcp__") and len(parts) > 2 else tool_name
 
     if base_tool not in ("soql_query", "sobject_dml"):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     validator_input = {"tool": base_tool, "params": tool_input}
@@ -52,14 +56,14 @@ def main() -> int:
 
         result = MCPDataValidator().validate(validator_input)
     except (ImportError, Exception):
-        # Validator unavailable — allow through silently
-        print(json.dumps(_allow()))
+        # Validator unavailable — report nothing
+        _emit()
         return 0
 
     errors = result.get("errors", [])
     warnings = result.get("warnings", [])
 
-    # Errors → allow with prominent warning (never block operations)
+    # Errors → prominent warning (never blocks the call)
     if errors:
         lines = [f"• {e['message']}" for e in errors[:5]]
         if len(errors) > 5:
@@ -74,10 +78,10 @@ def main() -> int:
             f"🚨 Data operation '{base_tool}' has validation issues:\n\n"
             f"Errors:\n" + "\n".join(lines) + warn_section
         )
-        print(json.dumps(_allow(context)))
+        _emit(context)
         return 0
 
-    # Warnings only → allow with context
+    # Warnings only → context
     if warnings:
         lines = [f"• {w['message']}" for w in warnings[:5]]
         if len(warnings) > 5:
@@ -85,11 +89,11 @@ def main() -> int:
         context = (
             f"⚠️ Data operation '{base_tool}' warnings:\n" + "\n".join(lines)
         )
-        print(json.dumps(_allow(context)))
+        _emit(context)
         return 0
 
     # Clean pass
-    print(json.dumps(_allow(f"✅ Data operation '{base_tool}' validation passed")))
+    _emit(f"✅ Data operation '{base_tool}' validation passed")
     return 0
 
 
