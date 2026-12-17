@@ -18,4 +18,4 @@ AGENTS.shared.md
 
 # Plugin eval mocks: each file's body is a tool result, returned to Claude
 # verbatim. Reformatting it as Markdown would change what the tool returns.
-plugins/*/evals/**/mocks/
+evals/**/mocks/

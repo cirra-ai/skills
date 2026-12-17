@@ -58,12 +58,19 @@ chat.
   exact value, message or wording, the test and the run, with links. Never "the
   value in quotes", "the earlier error", "as above", or a nickname ("the delete
   check").
-- **Shape:** an *At a glance* table first (question, recommendation, a column
-  for the user's answer), then a Terms table (term, meaning, example) for every
-  word a reader could take two ways, then one section per decision: what
-  happens today, a concrete example, the options with what each costs and buys
-  as behavior someone can observe, the recommendation, and one plain question
-  with its possible answers.
+- **At the top of the document, always.** The questions come first, right
+  under the title: one line saying how many are open, then the *At a glance*
+  table and the Terms table. Everything else (findings, reference material,
+  the per-decision sections) comes after them, so the reader sees what waits
+  for them without scrolling. A document kept current through long work keeps
+  them there: a new question is a new row in that table, never a block added
+  at the end.
+- **Shape:** the *At a glance* table (question, recommendation, a column for
+  the user's answer), then a Terms table (term, meaning, example) for every
+  word a reader could take two ways, then, further down, one section per
+  decision: what happens today, a concrete example, the options with what each
+  costs and buys as behavior someone can observe, the recommendation, and one
+  plain question with its possible answers.
 - **A failing test** gets one section with these four parts, in this order:
   1. **Expected behavior:** what the test requires, quoted from the test, as
      something someone can observe (the request it sends, the reply or the
@@ -85,6 +92,91 @@ Past failures this rule exists to prevent:
 - (Nov 2026) Two failing live-suite tests were explained in chat, and the
   question asked about "the value in quotes": text the user had to go and find
   in an earlier message.
+- (Dec 2026) A questions document that grew through a long piece of work kept
+  its question table under six sections of reference material. The user had to
+  scroll past them to find the questions every time they came back.
+
+## ⛔ FINISH THE JOB — ASK ONLY ABOUT SIGNIFICANT SIDE EFFECTS
+
+**When you are given a job, do every step it takes to finish it, without
+asking.** That includes the follow-up work the job turns up: the other file,
+the other repository, the document, the skill, the issue, the second pull
+request. Ask for permission only for a step with a **significant side effect
+outside the scope of what was asked** (the list below). Everything else is part
+of the job.
+
+**A job is finished when what was asked works everywhere it shows.** A
+boundary between repositories is not a place to stop. When part of the job
+needs another file, another endpoint or another repository, make that change,
+in as many pull requests as it takes, and link them to each other.
+
+**Never end a turn with a list of things still to do that you could have
+done.** "Not done yet", "still unchanged", "left for later" and "follow-ups"
+are work, not a report. Before you report anything as open:
+
+1. **Check that it is still open.** Fetch the latest default branch, the
+   deployed state or the stored record. Someone else may have finished it.
+2. **If it is still open and within reach, do it now.**
+3. **Report only what you cannot do yourself**, once each, with what it
+   needs: a step that needs the user's own login or a console you cannot
+   reach (give the exact instruction, per "NEVER GUESS AT MANUAL
+   INSTRUCTIONS"), or a step that needs permission (below).
+
+Leave a part out only when the user agreed to it, and then track it in an
+issue. Never raise a missing part for the first time after the work is
+reviewed and merged.
+
+**Do without asking**, as part of the job:
+
+- read anything: code, documents, logs, stored records, vendor docs;
+- edit files, commit, and push to your own feature branch;
+- attach a repository the job needs, open a draft pull request in each
+  repository the job touches, and create or update issues;
+- run lint, tests, builds and preview deploys;
+- update the documents, skills and policies that describe what you changed;
+- fix every other place that shows the same problem (see "Fix all instances,
+  not just one").
+
+**Ask first** for a step with a significant side effect outside the job. The
+rules named here already require an explicit request:
+
+- writing to production, or to any database (see "Use CLIs; don't hand the
+  user a script" and "Database");
+- merging a pull request, or marking it ready for review (see "Git Push /
+  Merge Rules");
+- destructive git operations (see "No Destructive Git Operations Without
+  Explicit Request");
+- sending something to people: email, chat messages, social posts, or a
+  comment that speaks for the user on a pull request you did not open;
+- spending money, or creating something that cannot be deleted (for example a
+  Stripe product or price);
+- changing access, permissions or settings in a third-party console or a
+  shared environment;
+- changing user-visible behavior on a bot's advice when the user did not ask
+  for it (see "Automated PR Review").
+
+When you do ask, ask once, in the questions document (see "EVERY QUESTION
+GOES IN A DOCUMENT, NEVER IN CHAT"), and carry on with everything that does
+not depend on the answer.
+
+This narrows "Fix all instances, not just one": a place that shows the same
+problem is part of the job unless the user says otherwise, not something to
+list as "left alone".
+
+Past failures this rule exists to prevent:
+
+- (Nov 2026) A change made the access rules' Effective access panel explain a
+  DevOps level that no rule decided ("Follows Metadata"). The tool settings
+  dialog showed the same unexplained level, read from a different cloud-app
+  answer. It was left out because it needed a change in two repositories,
+  and was mentioned only after both pull requests had merged, so the user had
+  to ask for a second round.
+- (Dec 2026) After a website pull request merged, the agent ended with "three
+  items are still unchanged and not tracked anywhere yet". It had not fetched
+  the website's latest `staging`: two of the three were already fixed there
+  (cirra-ai/website pull requests 429 and 435). The third, a content skill
+  whose wording contradicted the site, was within the agent's reach. The user
+  had to ask again for the job to be finished.
 
 ## ⛔ VERIFY BEFORE ASSERTING — NO GUESSING
 
@@ -570,7 +662,8 @@ During an ongoing Q & A session with the user, hold off on running tests and ana
 
 Test runs are time consuming and useless until features are fully built.
 
-If in doubt, ask the user if it is OK to start the test run before launching it.
+Running tests needs no permission (see "FINISH THE JOB — ASK ONLY ABOUT
+SIGNIFICANT SIDE EFFECTS").
 
 ## ⛔ CI-first unit tests — minimize local test time
 
@@ -838,27 +931,6 @@ pattern or root cause before reporting the fix as done.
 Never silently fix one occurrence while others remain. Surface what you found,
 what you fixed, and what you left alone.
 
-## ⛔ Finish the whole change, across every repository it needs
-
-**The work is done when the whole feature or fix works everywhere it shows. A
-boundary between repositories is not a place to stop.** When part of the
-change needs another file, another endpoint or another repository, that part
-is still your work: make it, in as many pull requests and repositories as it
-takes, and link those pull requests to each other. Leave a part out only when
-the user agreed to it, and then track it in an issue. Never raise a missing
-part for the first time after the work is reviewed and merged.
-
-This narrows "Fix all instances, not just one" above: a place that shows the
-same problem is not something to list as "left alone"; it is part of the work
-unless the user says otherwise.
-
-Past failure this rule exists to prevent (Nov 2026): a change made the access
-rules' Effective access panel explain a DevOps level that no rule decided
-("Follows Metadata"). The tool settings dialog showed the same unexplained
-level, read from a different cloud-app answer. It was left out because it
-needed a change in two repositories, and was mentioned only after both pull
-requests had merged, so the user had to ask for a second round.
-
 ## Learn from reviewer findings
 
 When Bugbot, Copilot, or a human reviewer flags an issue you should have
@@ -1104,12 +1176,21 @@ through Claude Code's permission check:
   `Bash(gh api -X POST repos/cirra-ai/*/issues/*/comments -f body=review-pr)`,
   which matches that command and no other comment. In auto mode a narrow
   allow rule like this one is applied before the classifier runs
-  ([Configure auto mode](https://code.claude.com/docs/en/auto-mode-config));
+  ([Configure auto mode](https://code.claude.com/docs/en/auto-mode-config)).
+  `claude/deploy.py` puts it in `~/.claude/settings.json` on a developer
+  machine, and the sync puts it in every consumer repo's
+  `.claude/settings.json`. A cloud session reads that repo file only when it
+  has one repository;
 - an `autoMode.allow` entry that describes the same action in words. Auto
   mode's classifier reads `autoMode` from user and managed settings, not from
   a repo's `.claude/settings.json` (same page), so it takes effect through
-  `claude/deploy.py` on a developer machine and through server-managed
-  settings everywhere else.
+  `claude/deploy.py` on a developer machine only. Server-managed settings,
+  the other source, need a Claude for Teams or Enterprise plan
+  ([Configure server-managed settings](https://code.claude.com/docs/en/server-managed-settings)),
+  and Cirra AI has neither.
+
+So a cloud session with more than one repository gets neither setting, and
+auto mode's classifier alone decides whether the call goes through.
 
 If the call is still refused, end the turn with it, so Claude Code shows it to
 the user. Do not post the comment another way.
@@ -1144,6 +1225,8 @@ Team permissions and plugin allowlists live in
   `~/.claude/settings.json`.
 - **Org-wide:** `claude/deploy.py --print-org` for
   [server-managed settings](https://code.claude.com/docs/en/server-managed-settings).
+  They need a Claude for Teams or Enterprise plan. Cirra AI has neither, so
+  this path is not in use.
 - **Each consumer repo:** the same deploy script's `--merge-project` path,
   run by `.github/workflows/sync-dev-agents.yml`, unions team allow/deny
   into that repo's `.claude/settings.json`. Repo-specific hooks and Bash
