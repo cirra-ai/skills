@@ -70,7 +70,9 @@ Every `claude plugin eval` option passes through. Before a run in a plugin
 folder, `claude plugin eval` can ask you to confirm that you trust it;
 `--trust-plugin` answers yes.
 
-Runs use your own Claude usage: in trial runs, one run cost 5 to 20 cents.
+Runs use your own Claude usage. In a full run on 2026-12-17 with the default
+model, each run with the plugin cost $0.33 to $0.35 and each baseline run $0.06
+to $0.07: $2.45 for both cases, three runs each, with the baseline.
 Each time you start the script, it makes a folder in
 `evals/cirra-ai-sf/results/`, which git ignores, whose `report.html` is the
 report to open in a browser.
@@ -79,7 +81,8 @@ report to open in a browser.
 without the plugin, and the report adds a **Baseline (no plugin)** section.
 Those runs have no Cirra AI tool, so Claude cannot try the update, and they
 fail graders such as `update-attempted-once` and the check of the final answer.
-That is expected. The headline score ("Suite score · with plugin"), the pass
+That is expected. In the terminal they are the `[without]` runs, which score
+0.67 with a ✗ on those graders. The headline score ("Suite score · with plugin"), the pass
 mark and "Perfect runs" count only the runs with the plugin; the baseline adds
 only the "Plugin effect" difference, which says nothing useful here.
 
