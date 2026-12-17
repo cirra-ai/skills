@@ -2,7 +2,7 @@
 name: sf-experience-cloud
 plugin: cirra-ai-sf
 metadata:
-  version: 1.1.0
+  version: 1.1.1
 argument-hint: '[list|get|templates|create|publish|content] {site-name|communityId} ...'
 description: >
   Salesforce Experience Cloud site expert. Use whenever the user wants to list or inspect

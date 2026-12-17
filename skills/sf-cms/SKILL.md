@@ -2,7 +2,7 @@
 name: sf-cms
 plugin: cirra-ai-sf
 metadata:
-  version: 1.2.0
+  version: 1.3.0
 argument-hint: '[create|update|publish|search|index|delivery|channel] {content|space|channel} ...'
 description: >
   Salesforce CMS content expert. Use whenever the user wants to create, update, clone, publish,
@@ -33,11 +33,11 @@ have, published to the channel that site reads from."
 
 Before creating anything:
 
-1. **Find the workspace.** `cms_content` with operation `list_spaces`. Never guess a `spaceId`.
+1. **Find the workspace.** `cms_content_read` with operation `list_spaces`. Never guess a `spaceId`.
 2. **Find the content type.** CMS content types are Metadata API artifacts (`ManagedContentType`)
    — read them with `metadata_list` / `metadata_read`, or hand off to `sf-metadata`. The type's
    fully qualified name drives the shape of the `body` you send.
-3. **Find the channel.** `cms_content` with `list_channels` for authoring channels;
+3. **Find the channel.** `cms_content_read` with `list_channels` for authoring channels;
    `cms_delivery` with `list_channels` for delivery. These are **different ID spaces**.
 4. **Look at an existing content item** of the same type (`search`, then `get`) and mirror its
    body structure rather than constructing one from scratch.
@@ -74,10 +74,14 @@ into the wrong org puts content in front of the wrong audience.
 CMS writes are real changes. Explain the full plan, ask for explicit approval, then **end your
 turn**. Only proceed after the user approves.
 
+Reads and changes are separate tools. `cms_content_read` only reads, and needs read access to
+business data. Every change goes through `cms_content_write`, which needs write access to business
+data and is the only CMS tool that needs approval.
+
 **Publishing is a separate approval from authoring.** `create` and `update` do not make anything
 visible; `publish` does, and it changes what site visitors see immediately. Never fold a publish
 into an approval that was only about creating or editing content. Ask again, explicitly, naming
-the channels the workspace is connected to, from `cms_content` `get_space_channels` (`publish`
+the channels the workspace is connected to, from `cms_content_read` `get_space_channels` (`publish`
 itself takes no channel — it goes live on all of them).
 
 ---
@@ -86,15 +90,15 @@ itself takes no channel — it goes live on all of them).
 
 Getting these wrong is the single most common CMS failure. Each operation takes exactly one:
 
-| ID                    | Get it from                                    | Used by                                                                                                                                                |
-| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `contentKeyOrId`      | `cms_content` `search`, or a content reference | `get`, `clone`, `create_variant`, `get_taxonomy_terms`, `set_taxonomy_terms`                                                                           |
-| `variantId`           | the `get` response for a content item          | `update`, `delete`, and `unpublish` (`body.variantIds`)                                                                                                |
-| `spaceId`             | `cms_content` `list_spaces`                    | `get_space`, `update_space`, `get_space_channels`, `set_space_channels`                                                                                |
-| `folderId`            | a content item's folder reference              | `get_folder`, and `contentSpaceOrFolderIds` on `search`                                                                                                |
-| `channelId` (author)  | `cms_content` `list_channels`                  | `get_channel`, `update_channel`, `delete_channel`, the four search-settings operations, and `set_space_channels` (`addChannelIds`, `removeChannelIds`) |
-| `channelId` (deliver) | `cms_delivery` `list_channels`                 | every `cms_delivery` operation except `list_channels` and `list_site_contents`                                                                         |
-| `communityId`         | `experience_site_read` `list_sites`            | `cms_delivery` `list_site_contents` (the site's ID, starts with `0DB`)                                                                                 |
+| ID                    | Get it from                                         | Used by                                                                                                                                                |
+| --------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `contentKeyOrId`      | `cms_content_read` `search`, or a content reference | `get`, `clone`, `create_variant`, `get_taxonomy_terms`, `set_taxonomy_terms`                                                                           |
+| `variantId`           | the `get` response for a content item               | `update`, `delete`, and `unpublish` (`body.variantIds`)                                                                                                |
+| `spaceId`             | `cms_content_read` `list_spaces`                    | `get_space`, `update_space`, `get_space_channels`, `set_space_channels`                                                                                |
+| `folderId`            | a content item's folder reference                   | `get_folder`, and `contentSpaceOrFolderIds` on `search`                                                                                                |
+| `channelId` (author)  | `cms_content_read` `list_channels`                  | `get_channel`, `update_channel`, `delete_channel`, the four search-settings operations, and `set_space_channels` (`addChannelIds`, `removeChannelIds`) |
+| `channelId` (deliver) | `cms_delivery` `list_channels`                      | every `cms_delivery` operation except `list_channels` and `list_site_contents`                                                                         |
+| `communityId`         | `experience_site_read` `list_sites`                 | `cms_delivery` `list_site_contents` (the site's ID, starts with `0DB`)                                                                                 |
 
 Authoring and delivery channel IDs are **not interchangeable**. If a delivery call 404s, check that
 you did not pass an authoring channel ID.
@@ -103,9 +107,9 @@ you did not pass an authoring channel ID.
 
 In enhanced CMS workspaces the editable unit is a **variant**. To change existing content:
 
-1. `cms_content` `get` with the `contentKeyOrId`
+1. `cms_content_read` `get` with the `contentKeyOrId`
 2. read the variant ID out of the response
-3. `cms_content` `update` with `variantId` and a `body`
+3. `cms_content_write` `update` with `variantId` and a `body`
 
 `delete` likewise removes a variant, not the content record. Do not look for an "update content"
 call that takes a `contentKeyOrId` — there isn't one.
@@ -160,14 +164,14 @@ wrong:
 3. **Model the body** on an existing item of the same type (`search` → `get`).
 4. **Present the plan and get approval. End your turn.** The plan names the workspace, the content
    type, the field values, and explicitly states that nothing will be published yet.
-5. **Create** — `cms_content` `create` with the `body`.
+5. **Create** — `cms_content_write` `create` with the `body`.
 6. **Verify** — `get` the new content and confirm the fields landed.
 7. **Ask separately whether to publish.** Publishing has no channel field — it makes the content
    live on every channel the workspace is connected to, so run `get_space_channels` and name those
    channels in the question. If the workspace has no connected channels, say the publish will not
    make anything visible anywhere, and offer to link one first (Workspace and Channel). End your
    turn.
-8. **Publish** — `cms_content` `publish` with `contentIds` (or `variantIds`) in the `body`.
+8. **Publish** — `cms_content_write` `publish` with `contentIds` (or `variantIds`) in the `body`.
 9. **Verify the publish through delivery**, not through the authoring API — `cms_delivery`
    `get_content` on the delivery channel. A deployment ID and `status: Published` do not prove the
    content is live.
@@ -189,7 +193,7 @@ wrong:
 
 1. **`cirra_ai_init`**.
 2. **Confirm exactly what will go live, and where it will land.** `publish` takes no channel — it
-   makes content live on every channel the workspace is connected to. Run `cms_content`
+   makes content live on every channel the workspace is connected to. Run `cms_content_read`
    `get_space_channels` and name those channels; if there are none, say the publish will not make
    anything visible anywhere. Use `AskUserQuestion` if the content itself is ambiguous.
 3. **State the blast radius**: publishing makes content visible to everyone with access to those
@@ -203,9 +207,9 @@ wrong:
 
 1. **`cirra_ai_init`**.
 2. **`list_spaces`** if you do not already have a space or folder ID.
-3. **`search`** — `cms_content` `search` requires **both** `contentSpaceOrFolderIds` and `queryTerm`
-   in `queryParams`. Optional: `contentTypeFQN`, `scope` (`All` or `TitleOnly`), `languages`,
-   `page` (starts at 0), `pageSize` (1–250, default 25).
+3. **`search`** — `cms_content_read` `search` requires **both** `contentSpaceOrFolderIds` and
+   `queryTerm` in `queryParams`. Optional: `contentTypeFQN`, `scope` (`All` or `TitleOnly`),
+   `languages`, `page` (starts at 0), `pageSize` (1–250, default 25).
 4. **Report** matches with their content keys so follow-up operations have the right ID.
 
 ### Verify Delivery
@@ -224,14 +228,15 @@ Use this for "what is live?" and "why isn't this showing on the site?".
    (`taxonomyQuery`, `language`, `contentTypeFQNs`), `page` (starts at 0), `pageSize` (1–250,
    default 25).
 4. **If nothing comes back, diagnose in this order** — do not just retry:
-   1. Is the content published at all? Check with `cms_content`.
+   1. Is the content published at all? Check with `cms_content_read` `get`.
    2. Is the workspace connected to _this_ channel? `publish` takes no channel — content goes live
-      only on the channels the workspace is connected to. Check `cms_content` `get_space_channels`
-      and compare against the delivery channel **by name**: authoring and delivery channel IDs are
-      different ID spaces, so the names are what match up across the two tools.
+      only on the channels the workspace is connected to. Check `cms_content_read`
+      `get_space_channels` and compare against the delivery channel **by name**: authoring and
+      delivery channel IDs are different ID spaces, so the names are what match up across the
+      two tools.
    3. Is the channel visible to the current user? `list_channels` is context-user scoped.
    4. For search: is the content type searchable and indexed for the channel? Check with
-      `cms_content` `get_searchable_content_types` and `get_search_indexes` on the authoring
+      `cms_content_read` `get_searchable_content_types` and `get_search_indexes` on the authoring
       channel (see Search Settings).
 5. **Report which of the four applies** rather than reporting "not found".
 
@@ -251,9 +256,9 @@ Use this for "what is live?" and "why isn't this showing on the site?".
    tool builds the request body, and channels in neither list stay as they are. Both need API
    62.0 or later. Linking a channel adds the workspace's already-published content to it;
    unlinking one takes that content off the channel's site. Name each channel, and the site it
-   serves, in the approval. If `cms_content` does not offer `set_space_channels`, the connected
-   Cirra AI MCP Server predates it: the user links the channel in the Digital Experiences app (in
-   the enhanced workspace, the gear menu > Channels > Manage Channels).
+   serves, in the approval. If `cms_content_write` does not offer `set_space_channels`, the
+   connected Cirra AI MCP Server predates it: the user links the channel in the Digital
+   Experiences app (in the enhanced workspace, the gear menu > Channels > Manage Channels).
 6. **Verify** with `get_space_channels`, and report.
 
 ### Taxonomy
@@ -272,9 +277,9 @@ taxonomies and their terms are records: create, rename, or delete them with `sob
 
 A channel's search settings decide what CMS search on that channel can find: which content types
 are searchable, and the search index built from them. All four operations take the **authoring**
-`channelId` from `cms_content` `list_channels`.
+`channelId` from `cms_content_read` `list_channels`.
 
-1. **`cirra_ai_init`**. If `cms_content` does not offer `get_searchable_content_types`, the
+1. **`cirra_ai_init`**. If `cms_content_read` does not offer `get_searchable_content_types`, the
    connected Cirra AI MCP Server predates these operations: say so and stop.
 2. **`list_channels`** for the authoring `channelId`.
 3. **Read the current state** — `get_searchable_content_types` (`queryParams` `page`, `pageSize`
@@ -293,8 +298,8 @@ are searchable, and the search index built from them. All four operations take t
 
 ### Outside the Tools
 
-`cms_content` covers enhanced CMS workspaces only. These have no Cirra AI tool: say so, and say
-where the change is made, rather than looking for another route.
+`cms_content_read` and `cms_content_write` cover enhanced CMS workspaces only. These have no
+Cirra AI tool: say so, and say where the change is made, rather than looking for another route.
 
 | Need                                     | Where it is done                                                                            |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -314,21 +319,21 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 
 **REMOTE-ONLY MODE**: Cirra AI MCP operates directly against the connected org.
 
-| Operation                          | Tool                                                                                                                    | Notes                                                                             |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Discover workspaces / channels     | `cms_content` (`list_spaces`, `list_channels`)                                                                          | never guess IDs                                                                   |
-| Discover content types             | `metadata_list` / `metadata_read`                                                                                       | `ManagedContentType` is Metadata API, not Connect REST                            |
-| Search content                     | `cms_content` (`search`)                                                                                                | needs `contentSpaceOrFolderIds` + `queryTerm`                                     |
-| Create / clone content             | `cms_content` (`create`, `clone`)                                                                                       | does **not** publish                                                              |
-| Edit / remove content              | `cms_content` (`update`, `delete`)                                                                                      | operates on `variantId`; `update` keeps `urlName`                                 |
-| Publish / unpublish                | `cms_content` (`publish`, `unpublish`)                                                                                  | separate approval; no channel field; unpublish needs `variantIds`                 |
-| Taxonomy tagging                   | `cms_content` (`get_taxonomy_terms`, `set_taxonomy_terms`)                                                              | API 63.0+; the terms themselves are `ContentTaxonomyTerm` records (`sobject_dml`) |
-| Workspace / channel administration | `cms_content` (`*_space`, `*_channel`)                                                                                  | `update_space` needs API 64.0+                                                    |
-| Read what is live                  | `cms_delivery`                                                                                                          | read-only; the only proof a publish worked; `search` is POST with a JSON `body`   |
-| Published content of a site        | `cms_delivery` (`list_site_contents`)                                                                                   | by `communityId`; legacy CMS workspaces included                                  |
-| Channel search settings            | `cms_content` (`get_searchable_content_types`, `set_searchable_content_type`, `get_search_indexes`, `run_search_index`) | authoring `channelId`; set and reindex need approval                              |
-| Link a workspace to channels       | `cms_content` (`get_space_channels`, `set_space_channels`)                                                              | authoring `channelId`; API 62.0+; set needs approval                              |
-| DAM, folder sharing                | none                                                                                                                    | Digital Experiences app — see Outside the Tools                                   |
+| Operation                          | Tool                                                                                                                                                                      | Notes                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Discover workspaces / channels     | `cms_content_read` (`list_spaces`, `list_channels`)                                                                                                                       | never guess IDs                                                                   |
+| Discover content types             | `metadata_list` / `metadata_read`                                                                                                                                         | `ManagedContentType` is Metadata API, not Connect REST                            |
+| Search content                     | `cms_content_read` (`search`)                                                                                                                                             | needs `contentSpaceOrFolderIds` + `queryTerm`                                     |
+| Create / clone content             | `cms_content_write` (`create`, `clone`)                                                                                                                                   | does **not** publish                                                              |
+| Edit / remove content              | `cms_content_write` (`update`, `delete`)                                                                                                                                  | operates on `variantId`; `update` keeps `urlName`                                 |
+| Publish / unpublish                | `cms_content_write` (`publish`, `unpublish`)                                                                                                                              | separate approval; no channel field; unpublish needs `variantIds`                 |
+| Taxonomy tagging                   | `cms_content_read` (`get_taxonomy_terms`), `cms_content_write` (`set_taxonomy_terms`)                                                                                     | API 63.0+; the terms themselves are `ContentTaxonomyTerm` records (`sobject_dml`) |
+| Workspace / channel administration | `cms_content_read` (`get_space`, `get_folder`, `get_channel`), `cms_content_write` (`create_space`, `update_space`, `create_channel`, `update_channel`, `delete_channel`) | `update_space` needs API 64.0+                                                    |
+| Read what is live                  | `cms_delivery`                                                                                                                                                            | read-only; the only proof a publish worked; `search` is POST with a JSON `body`   |
+| Published content of a site        | `cms_delivery` (`list_site_contents`)                                                                                                                                     | by `communityId`; legacy CMS workspaces included                                  |
+| Channel search settings            | `cms_content_read` (`get_searchable_content_types`, `get_search_indexes`), `cms_content_write` (`set_searchable_content_type`, `run_search_index`)                        | authoring `channelId`; set and reindex need approval                              |
+| Link a workspace to channels       | `cms_content_read` (`get_space_channels`), `cms_content_write` (`set_space_channels`)                                                                                     | authoring `channelId`; API 62.0+; set needs approval                              |
+| DAM, folder sharing                | none                                                                                                                                                                      | Digital Experiences app — see Outside the Tools                                   |
 
 **CRITICAL**: Always call `cirra_ai_init()` FIRST.
 
@@ -336,25 +341,25 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 
 ## Common Pitfalls
 
-| Pitfall                                                        | Fix                                                                                                                                                    |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Trying to update content with a `contentKeyOrId`               | `update` takes a `variantId` — `get` the content first and read it off                                                                                 |
-| Omitting `urlName` on `update`                                 | Salesforce rewrites the URL from the title and breaks the live URL — always send the current one                                                       |
-| Unpublishing with `contentIds`                                 | Enhanced workspaces reject it ("This content isn't published") — `get` the variant ID and send `variantIds`                                            |
-| Publishing "to a channel"                                      | `publish` has no channel field — it goes live on every connected channel; name them from `get_space_channels`                                          |
-| Treating a deployment ID as "live"                             | A workspace with zero connected channels still accepts publish — check `get_space_channels`, verify via `cms_delivery`                                 |
-| Putting `cms_delivery` `search` criteria in `queryParams`      | Delivery search is POST-only — `queryTerm`, `filters`, `page`, `pageSize` go in `body`                                                                 |
-| Guessing body field names                                      | `clone` has no `urlName`; `create_channel` uses `type`, not `channelType`; see the per-operation list                                                  |
-| Passing a delivery channel ID to `cms_content` (or vice versa) | They are separate ID spaces; list from the matching tool                                                                                               |
-| Treating `create` as "published"                               | Nothing is live until `publish`; verify through `cms_delivery`                                                                                         |
-| Reporting "content not found" from `cms_delivery`              | Work the four-step diagnosis: published? workspace connected to this channel (match by name — the IDs are different spaces)? channel visible? indexed? |
-| Retrying after an access-denied error                          | It is workspace membership or CMS role, not a bad request — report what access is missing                                                              |
-| Assuming enhanced CMS resources exist                          | `cms_content` covers enhanced workspaces only; a legacy workspace's site content is readable with `list_site_contents`, not authorable                 |
-| Passing a delivery channel ID to a search-settings operation   | Searchable types and search indexes take the authoring `channelId` from `cms_content` `list_channels`                                                  |
-| Treating a content publish as a site publish                   | Content goes live on connected channels; Experience Builder changes need a site publish (`sf-experience-cloud`)                                        |
-| `search` returning an argument error                           | Both `contentSpaceOrFolderIds` and `queryTerm` are required                                                                                            |
-| Publishing bundled into an authoring approval                  | Ask again, separately, naming the connected channels                                                                                                   |
-| Using an old org for taxonomy or space updates                 | Space channels need API 62.0+, `set_taxonomy_terms` 63.0+, `update_space` 64.0+ — do not retry on older orgs                                           |
+| Pitfall                                                                                    | Fix                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Trying to update content with a `contentKeyOrId`                                           | `update` takes a `variantId` — `get` the content first and read it off                                                                                             |
+| Omitting `urlName` on `update`                                                             | Salesforce rewrites the URL from the title and breaks the live URL — always send the current one                                                                   |
+| Unpublishing with `contentIds`                                                             | Enhanced workspaces reject it ("This content isn't published") — `get` the variant ID and send `variantIds`                                                        |
+| Publishing "to a channel"                                                                  | `publish` has no channel field — it goes live on every connected channel; name them from `get_space_channels`                                                      |
+| Treating a deployment ID as "live"                                                         | A workspace with zero connected channels still accepts publish — check `get_space_channels`, verify via `cms_delivery`                                             |
+| Putting `cms_delivery` `search` criteria in `queryParams`                                  | Delivery search is POST-only — `queryTerm`, `filters`, `page`, `pageSize` go in `body`                                                                             |
+| Guessing body field names                                                                  | `clone` has no `urlName`; `create_channel` uses `type`, not `channelType`; see the per-operation list                                                              |
+| Passing a delivery channel ID to `cms_content_read` or `cms_content_write` (or vice versa) | They are separate ID spaces; list from the matching tool                                                                                                           |
+| Treating `create` as "published"                                                           | Nothing is live until `publish`; verify through `cms_delivery`                                                                                                     |
+| Reporting "content not found" from `cms_delivery`                                          | Work the four-step diagnosis: published? workspace connected to this channel (match by name — the IDs are different spaces)? channel visible? indexed?             |
+| Retrying after an access-denied error                                                      | It is workspace membership or CMS role, not a bad request — report what access is missing                                                                          |
+| Assuming enhanced CMS resources exist                                                      | `cms_content_read` and `cms_content_write` cover enhanced workspaces only; a legacy workspace's site content is readable with `list_site_contents`, not authorable |
+| Passing a delivery channel ID to a search-settings operation                               | Searchable types and search indexes take the authoring `channelId` from `cms_content_read` `list_channels`                                                         |
+| Treating a content publish as a site publish                                               | Content goes live on connected channels; Experience Builder changes need a site publish (`sf-experience-cloud`)                                                    |
+| `search` returning an argument error                                                       | Both `contentSpaceOrFolderIds` and `queryTerm` are required                                                                                                        |
+| Publishing bundled into an authoring approval                                              | Ask again, separately, naming the connected channels                                                                                                               |
+| Using an old org for taxonomy or space updates                                             | Space channels need API 62.0+, `set_taxonomy_terms` 63.0+, `update_space` 64.0+ — do not retry on older orgs                                                       |
 
 ---
 
@@ -372,9 +377,9 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 
 ## Dependencies
 
-- **Cirra AI MCP Server** (required): `cirra_ai_init`, `cms_content`, `cms_delivery`,
-  `metadata_list`, `metadata_read`, `link_build`; `experience_site_read` to find a site's
-  `communityId`.
+- **Cirra AI MCP Server** (required): `cirra_ai_init`, `cms_content_read`, `cms_content_write`,
+  `cms_delivery`, `metadata_list`, `metadata_read`, `link_build`; `experience_site_read` to find a
+  site's `communityId`.
 - **sf-metadata** (optional): for creating or inspecting `ManagedContentType`.
 - **sf-experience-cloud** (optional): for Experience Cloud sites and site publishing.
 
@@ -383,8 +388,8 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 ## Notes
 
 - **Enhanced CMS workspaces are the assumption.** If the org uses legacy CMS workspaces,
-  `cms_content` does not apply — say so. What a site on a legacy workspace publishes is still
-  readable with `cms_delivery` `list_site_contents`.
+  `cms_content_read` and `cms_content_write` do not apply — say so. What a site on a legacy
+  workspace publishes is still readable with `cms_delivery` `list_site_contents`.
 - **Delivery is the source of truth for "is it live".** Authoring responses only prove the write
   succeeded, not that anything is visible.
 - **Remote org only.** All changes target the connected org.
