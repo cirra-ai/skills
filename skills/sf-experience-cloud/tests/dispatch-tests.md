@@ -106,7 +106,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
 - **Should call**: `cirra_ai_init`, `experience_site_read`, `cms_delivery`
-- **Should NOT call**: `cms_content`, `experience_site_write`
+- **Should NOT call**: `cms_content_read`, `cms_content_write`, `experience_site_write`
 - **Should ask user**: no (read-only)
 - **Follow-up skills**: `sf-cms`
 
@@ -146,4 +146,4 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: no
 - **Follow-up skills**: `sf-cms`
 
-**Notes**: Authoring and publishing CMS content is `sf-cms` work (`cms_content`). Publishing content is not a site publish: the skill must not call `publish_site` for it.
+**Notes**: Authoring and publishing CMS content is `sf-cms` work (`cms_content_write`). Publishing content is not a site publish: the skill must not call `publish_site` for it.
