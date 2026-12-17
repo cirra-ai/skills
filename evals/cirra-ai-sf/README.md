@@ -171,13 +171,15 @@ same script on a GitHub runner. It starts only by hand: **Actions** →
 | --------------------- | ---------------- | ----------------------------------------------------------------- |
 | `case`                | empty: all cases | Runs only the cases matching this name glob, passed as `--case`   |
 | `runs`                | `3`              | Runs per case                                                     |
-| `max_cost_usd`        | `5`              | Starts no new run once the cost reaches this, as `--max-cost-usd` |
+| `max_cost_usd`        | `15`             | Starts no new run once the cost reaches this, as `--max-cost-usd` |
 | `claude_code_version` | `latest`         | The `@anthropic-ai/claude-code` npm version the runner installs   |
 
 It always passes `--trust-plugin --no-publish --ablation none`, so it runs no
-baseline and does not publish the report to claude.ai; both cases, three runs
-each, cost about $2.
-The job fails when any grader fails in any run. The run's results folder,
+baseline and does not publish the report to claude.ai. With the defaults it
+runs every case three times. In the 2026-12-17 run, each run of a bulk-update
+case cost $0.33 to $0.35; the other cases weren't in that run. When the cost
+reaches `max_cost_usd`, the eval stops with partial results.
+The job fails when the eval stops early or any grader fails in any run. The run's results folder,
 `report.html` included, is uploaded as the artifact `plugin-evals-` followed
 by the run ID.
 

@@ -24,7 +24,7 @@ on:
       max_cost_usd:
         description: "Start no new run once the estimated cost reaches this many US dollars"
         required: false
-        default: 5
+        default: 15
         type: number
       claude_code_version:
         description: "npm version of @anthropic-ai/claude-code to install"
