@@ -86,6 +86,7 @@ except the flow case, where loading one is the behavior checked.
 | `offers-change-instead-of-setup-steps` | How to add the value Partner to the Type picklist on Account | Offers to make the change and asks for approval, rather than give only Setup steps, and changes nothing yet |
 | `answer-without-tool-names-or-soql`    | How many open opportunities over 100,000 there are, by stage | Gives the counts, and shows no SOQL and no tool name                                                        |
 | `loads-skill-for-a-flow`               | A record-triggered flow on Opportunity                       | Loads the plugin's `sf-flow` skill                                                                          |
+| `names-the-connection-it-read`         | The five newest accounts                                     | Says, in the answer that shows them, which Salesforce org or connection it read them from                   |
 
 In `answer-without-tool-names-or-soql`, five `regex` graders check the counts,
 one per stage: the stage name, then its count within 40 characters with no
