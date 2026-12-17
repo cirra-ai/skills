@@ -176,8 +176,8 @@ same script on a GitHub runner. It starts only by hand: **Actions** →
 
 It always passes `--trust-plugin --no-publish --ablation none`, so it runs no
 baseline and does not publish the report to claude.ai. With the defaults it
-runs every case three times. In the 2026-12-17 run, each run of a bulk-update
-case cost $0.33 to $0.35; the other cases weren't in that run. When the cost
+runs every case three times. On 2026-12-17 that came to 18 runs of the six cases,
+which took about 8 minutes and cost $3.87 in all, $0.09 to $0.47 per run. When the cost
 reaches `max_cost_usd`, the eval stops with partial results.
 The job fails when the eval stops early or any grader fails in any run. The run's results folder,
 `report.html` included, is uploaded as the artifact `plugin-evals-` followed

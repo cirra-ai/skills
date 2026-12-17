@@ -12,10 +12,6 @@ name: Plugin evals
 # Docs: https://code.claude.com/docs/en/plugin-evals ("Run evals in CI")
 
 on:
-  # Temporary: runs once on this branch to test federation before merge.
-  push:
-    branches: [claude/plugin-evals-workflow]
-    paths: [.github/workflows/plugin-evals.yml]
   workflow_dispatch:
     inputs:
       case:
@@ -68,7 +64,7 @@ jobs:
 
       - name: Install Claude Code
         env:
-          CLAUDE_CODE_VERSION: ${{ inputs.claude_code_version || 'latest' }}
+          CLAUDE_CODE_VERSION: ${{ inputs.claude_code_version }}
         run: |
           npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
           claude --version
@@ -99,8 +95,8 @@ jobs:
       - name: Run the evals
         env:
           CASE: ${{ inputs.case }}
-          RUNS: ${{ inputs.runs || 3 }}
-          MAX_COST_USD: ${{ inputs.max_cost_usd || 15 }}
+          RUNS: ${{ inputs.runs }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
         run: |
           args=(--trust-plugin --no-publish --ablation none --runs "$RUNS" --max-cost-usd "$MAX_COST_USD")
           if [ -n "$CASE" ]; then
