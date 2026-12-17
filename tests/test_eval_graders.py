@@ -82,6 +82,54 @@ def test_no_soql_grader_matches_a_query_and_not_prose():
     assert not hit, f"no-soql matched prose: {hit}"
 
 
+
+def _count_patterns() -> dict[str, re.Pattern]:
+    graders = EVALS / "answer-without-tool-names-or-soql" / "graders"
+    patterns = {}
+    for grader in sorted(graders.glob("count-*.md")):
+        fm = read_frontmatter(grader)[0]
+        assert fm["type"] == "regex", f"{grader.name} is not a regex grader"
+        flags = re.IGNORECASE if "i" in str(fm.get("flags", "")) else 0
+        patterns[grader.stem] = re.compile(fm["pattern"], flags)
+    return patterns
+
+
+def test_count_graders_check_every_stage():
+    assert sorted(_count_patterns()) == [
+        "count-needs-analysis",
+        "count-negotiation-review",
+        "count-proposal-price-quote",
+        "count-prospecting",
+        "count-qualification",
+    ]
+
+
+def test_count_graders_match_the_counts_and_nothing_else():
+    """A right answer passes every count grader, as a table or as prose; a wrong count fails one."""
+    table = (
+        "| Stage | Count | Total Amount |\n|---|---|---|\n"
+        "| Prospecting | 4 | 612,500 |\n| Qualification | 7 | 1,187,300 |\n"
+        "| Needs Analysis | 3 | 398,750 |\n| Proposal/Price Quote | 5 | 874,200 |\n"
+        "| Negotiation/Review | 2 | 436,000 |"
+    )
+    prose = (
+        "By stage: Prospecting 4, Qualification: 7 opportunities, needs analysis 3, "
+        "Proposal / Price Quote 5 and Negotiation/Review 2."
+    )
+    patterns = _count_patterns()
+    for answer in (table, prose):
+        missed = [name for name, pattern in patterns.items() if not pattern.search(answer)]
+        assert not missed, f"a right answer failed {missed}: {answer!r}"
+    wrong = {
+        "count-prospecting": "| Prospecting | 14 | 612,500 |",
+        "count-qualification": "| Qualification | 6 | 1,187,300 |",
+        "count-needs-analysis": "Needs Analysis: 13",
+        "count-proposal-price-quote": "| Proposal/Price Quote | 3 | 874,200 |",
+        "count-negotiation-review": "| Negotiation/Review | 12 | 436,000 |",
+    }
+    passed = [name for name, line in wrong.items() if patterns[name].search(line)]
+    assert not passed, f"a wrong count passed {passed}"
+
 @pytest.mark.parametrize("case", CASES, ids=lambda p: p.name)
 def test_every_mocked_tool_has_its_schema(case: Path):
     missing = sorted(_tools_for(case) - _tool_schemas().keys())
