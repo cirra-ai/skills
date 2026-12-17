@@ -6,7 +6,7 @@ Production sends its guidance in two places:
   `src/serverInstructions.ts`). `claude plugin eval` gives a case no MCP server
   instructions of its own, so each case passes them in `append_system_prompt`,
   under the heading Claude Code puts server instructions under. The text is
-  kept once in `plugins/cirra-ai-sf/evals/server-instructions.txt`.
+  kept once in `evals/cirra-ai-sf/server-instructions.txt`.
 - The general text in every `cirra_ai_init` reply, under `context`
   (cirra-ai/cloud-app, `files/mcp/instructions_simplified.md`). The shared
   `cirra_ai_init` mock carries a copy, and no case answers `cirra_ai_init` with
@@ -14,7 +14,7 @@ Production sends its guidance in two places:
 
 These tests fail when a case's copy of the server instructions drifts from the
 file, when a case leaves them out, or when a case replaces the shared
-`cirra_ai_init` mock. See `plugins/cirra-ai-sf/evals/README.md`, "Server
+`cirra_ai_init` mock. See `evals/cirra-ai-sf/README.md`, "Server
 instructions and general text".
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-EVALS = Path(__file__).resolve().parent.parent / "plugins" / "cirra-ai-sf" / "evals"
+EVALS = Path(__file__).resolve().parent.parent / "evals" / "cirra-ai-sf"
 HEADER = (
     "# MCP Server Instructions\n"
     "\n"
