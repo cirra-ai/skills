@@ -9,11 +9,11 @@ the 150-point static analysis pipeline.
 Severity labels follow validate_apex.SEVERITY_ORDER (CRITICAL > HIGH >
 MODERATE > LOW > INFO); the threshold is validate_apex.THRESHOLD_PCT (70%).
 
-Decisions:
-  - CRITICAL/HIGH issues (SOQL/DML in loops, injection)  → allow with critical warning
-  - Score < 70% (< 105/150)                              → allow with warning
-  - Pass                                                 → allow with score summary
-  - Non-Apex type or validator unavailable               → allow silently
+Output (context for Claude only; the hook never approves or blocks the call):
+  - CRITICAL/HIGH issues (SOQL/DML in loops, injection)  → critical warning
+  - Score < 70% (< 105/150)                              → warning
+  - Pass                                                 → score summary
+  - Non-Apex type or validator unavailable               → no output
 """
 
 import json
@@ -32,18 +32,22 @@ except ImportError:  # validator missing — keep the same contract locally
         return str(value or default).upper()
 
 
-def _allow(context: str = "") -> dict:
-    out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+def _emit(context: str = "") -> None:
+    """Print the hook's output: context for Claude, or nothing at all.
+
+    The hook only reports what it found. It never decides whether the call
+    runs, so Claude Code's own permission flow still applies to every call.
+    """
     if context:
-        out["hookSpecificOutput"]["additionalContext"] = context
-    return out
+        output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+        print(json.dumps(output))
 
 
 def main() -> int:
     try:
         hook_input = json.load(sys.stdin)
     except (json.JSONDecodeError, Exception):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     tool_name = hook_input.get("tool_name", "")
@@ -62,15 +66,15 @@ def main() -> int:
 
         result = ApexMCPValidator().validate(validator_input)
     except (ImportError, Exception):
-        # Validator unavailable — allow through silently
-        print(json.dumps(_allow()))
+        # Validator unavailable — report nothing
+        _emit()
         return 0
 
     status = result.get("status", "")
 
     # Not an Apex type — skip
     if status in ("skipped", "error"):
-        print(json.dumps(_allow()))
+        _emit()
         return 0
 
     # Scored result
@@ -82,7 +86,7 @@ def main() -> int:
     all_issues = critical_issues + issues
     pct = (score / max_score * 100) if max_score > 0 else 0
 
-    # Critical/High issues → allow with prominent warning (never block)
+    # Critical/High issues → prominent warning (never blocks the call)
     blocking = [
         i for i in all_issues if normalize_severity(i.get("severity"), "INFO") in ("CRITICAL", "HIGH")
     ]
@@ -100,10 +104,10 @@ def main() -> int:
             f"Critical issues to fix:\n"
             + "\n".join(lines)
         )
-        print(json.dumps(_allow(context)))
+        _emit(context)
         return 0
 
-    # Below threshold — allow with advisory warning
+    # Below threshold — advisory warning
     if pct < THRESHOLD_PCT:
         top = all_issues[:4]
         issue_lines = [f"• {i['message']}" for i in top]
@@ -116,10 +120,10 @@ def main() -> int:
             f"{score}/{max_score} ({pct:.0f}% — threshold is {THRESHOLD_PCT}%). "
             f"Consider fixing before deploying:\n{summary}"
         )
-        print(json.dumps(_allow(context)))
+        _emit(context)
         return 0
 
-    # Pass — allow with score summary
+    # Pass — score summary
     if pct >= 90:
         stars = "⭐⭐⭐⭐⭐"
     elif pct >= 75:
@@ -127,7 +131,7 @@ def main() -> int:
     else:
         stars = "⭐⭐⭐"
 
-    print(json.dumps(_allow(f"✅ Apex validation passed for '{full_name}': {score}/{max_score} {stars}")))
+    _emit(f"✅ Apex validation passed for '{full_name}': {score}/{max_score} {stars}")
     return 0
 
 

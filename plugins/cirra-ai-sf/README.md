@@ -10,7 +10,7 @@ Each skill also works independently without the orchestrator.
 
 - **14 skills**, listed below. They load in Claude Chat, Claude Cowork and Claude Code.
 - **The Cirra AI MCP Server** at `https://mcp.cirra.ai/mcp`. You sign in with a Cirra AI account; if you have not connected a Salesforce org yet, you are asked to connect one.
-- **A validation hook** (Claude Cowork and Claude Code only). Before Claude calls `metadata_create`, `metadata_update`, `tooling_api_dml`, `soql_query` or `sobject_dml`, a local Python script checks the request and adds findings for Claude to act on. It does not stop the call.
+- **A validation hook** (Claude Cowork and Claude Code only). Before Claude calls `metadata_create`, `metadata_update`, `tooling_api_dml`, `soql_query` or `sobject_dml`, a local Python script checks the request and adds findings for Claude to act on. It neither stops nor approves the call: Claude Code's usual permission check still applies.
 
 ## Skills
 
@@ -39,6 +39,15 @@ Each skill also works independently without the orchestrator.
 - "Analyze all my profiles and permission sets and recommend security fixes and cleanup."
 - "Create an ERD diagram for my Sales Cloud data model including Account, Contact, Opportunity, and Lead."
 - "Build a SOQL query that shows me all opportunities closing this quarter with amount over $100K."
+
+## What the Cirra AI server's tools can change
+
+The Cirra AI MCP Server's tools read and change the Salesforce orgs you connect. Every call runs as the connected Salesforce user, within that user's permissions. These are the tools that delete, publish, change access or send:
+
+- **Delete:** records, including bulk hard deletes that skip the Recycle Bin; metadata such as fields and objects; Apex classes, triggers and other Tooling API records; CMS content and channels; and saved Salesforce connections.
+- **Publish:** CMS content to its channels, Experience Cloud site changes to the site's visitors, and Lifecycle Center work items to a pipeline stage, which can be production.
+- **Change access:** create, activate, deactivate and freeze users, and reset or unlock their passwords; assign and remove permission sets; edit permission sets and profiles; add and remove members of public groups, queues and roles; and set field-level security.
+- **Send:** trigger password-reset emails from Salesforce to its users, and open pull requests in the source repository connected to Lifecycle Center.
 
 ## What data it sends
 

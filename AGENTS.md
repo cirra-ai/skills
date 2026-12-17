@@ -62,9 +62,14 @@ These have broken published skills. Verify every one before pushing a skill chan
    and inline code spans, plus whole `.apex`/`.soql` templates; skill copies of
    `shared/references/` are skipped). It also checks every call against the server's live,
    public tool catalog (`GET /v1/mcp/tools`): unknown tools and parameters, missing required
-   parameters, values outside an enum. Build for the **develop** server: CI checks pull
-   requests against develop; the `Publish Skill` / `Publish All` workflows check against prod
-   and refuse to publish a call prod does not support yet. To check a tree yourself:
+   parameters, values outside an enum. Operations named in prose are checked too: an operation
+   in inline code right after its tool (`cms_content` `get_space_channels`, `cms_content` with
+   operation `list_spaces`, `cms_content` (`get_space_channels`, `set_space_channels`)) must be
+   one of that tool's operations on the server, and an operation name in inline code anywhere
+   else must be an operation of some tool there. Build for the **develop** server: CI checks
+   pull requests against develop; the `Publish Skill` / `Publish All` workflows check against
+   prod and refuse to publish a call or an operation prod does not support yet. To check a tree
+   yourself:
 
    ```sh
    python3 scripts/check_mcp_signatures.py --server develop                     # skills/
