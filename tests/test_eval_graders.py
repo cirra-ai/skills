@@ -12,7 +12,7 @@ tools by name does not follow on its own. These tests fail when:
 - a case that must change nothing has no zero-call grader for a tool that can
   change Salesforce.
 
-See `plugins/cirra-ai-sf/evals/README.md`.
+See `evals/cirra-ai-sf/README.md`.
 """
 
 import json
@@ -24,7 +24,7 @@ from conftest import load_script
 
 read_frontmatter = load_script("scripts/package_openai.py").read_frontmatter
 
-EVALS = Path(__file__).resolve().parent.parent / "plugins" / "cirra-ai-sf" / "evals"
+EVALS = Path(__file__).resolve().parent.parent / "evals" / "cirra-ai-sf"
 SERVER = "cirra-ai"
 TOOL_PREFIX = "mcp__plugin_cirra-ai-sf_cirra-ai__"
 CASES = sorted(p.parent for p in EVALS.glob("*/prompt.md"))
