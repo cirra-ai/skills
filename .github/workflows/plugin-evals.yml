@@ -1,0 +1,91 @@
+name: Plugin evals
+
+# Runs the cirra-ai-sf plugin's `claude plugin eval` cases in
+# evals/cirra-ai-sf/ through scripts/run-plugin-evals.sh. Manual only: every
+# run is a real model call billed to the ANTHROPIC_API_KEY repository secret.
+# The cases need no Salesforce org (mocks answer every Cirra AI tool call) and
+# grant no shell tools, so the runner needs no sandbox setup.
+#
+# Docs: https://code.claude.com/docs/en/plugin-evals ("Run evals in CI")
+
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: "Run only the cases matching this name glob (e.g. bulk-update-field-hidden). Empty runs every case."
+        required: false
+        default: ""
+        type: string
+      runs:
+        description: "Runs per case"
+        required: false
+        default: 3
+        type: number
+      max_cost_usd:
+        description: "Start no new run once the estimated cost reaches this many US dollars"
+        required: false
+        default: 5
+        type: number
+      claude_code_version:
+        description: "npm version of @anthropic-ai/claude-code to install"
+        required: false
+        default: "latest"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      - name: Check the API key secret is set
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::The ANTHROPIC_API_KEY repository secret is not set. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Install Claude Code
+        env:
+          CLAUDE_CODE_VERSION: ${{ inputs.claude_code_version }}
+        run: |
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          claude --version
+
+      # --trust-plugin: a CI run cannot answer the first-run trust prompt.
+      # --ablation none: no no-plugin baseline, whose runs fail by design.
+      # The default --threshold 1.0 fails the job if any grader fails in any run.
+      - name: Run the evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CASE: ${{ inputs.case }}
+          RUNS: ${{ inputs.runs }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+        run: |
+          args=(--trust-plugin --no-publish --ablation none --runs "$RUNS" --max-cost-usd "$MAX_COST_USD")
+          if [ -n "$CASE" ]; then
+            args+=(--case "$CASE")
+          fi
+          scripts/run-plugin-evals.sh "${args[@]}"
+
+      - name: Upload the results and report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-evals-${{ github.run_id }}
+          path: evals/cirra-ai-sf/results/
+          if-no-files-found: warn
