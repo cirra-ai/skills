@@ -463,6 +463,212 @@ def test_catalog_honors_the_allow_marker(tmp_path):
     assert live(tmp_path, content) == []
 
 
+# ── Operations named in prose (rule 14) ──────────────────────────────────────
+
+# A develop catalog whose cms_content has two operations the prod catalog lacks, as when
+# get_space_channels / set_space_channels shipped to develop first. cms_delivery shares
+# `search` with cms_content; on prod only cms_content has it.
+CMS_CONTENT_OPS = ["search", "get", "list_spaces", "get_space", "list_channels", "publish"]
+CMS_DELIVERY_OPS = ["list_channels", "get_content", "search"]
+
+
+def ops_tool(name: str, ops: list[str]) -> dict:
+    return {
+        "name": name,
+        "declaration": {
+            "parameters": {
+                "type": "object",
+                "properties": {"operation": {"type": "string", "enum": ops}, "spaceId": {"type": "string"}},
+                "required": ["operation"],
+            }
+        },
+    }
+
+
+OPS_CATALOGS = {
+    "develop": CATALOG
+    + [
+        ops_tool("cms_content", CMS_CONTENT_OPS + ["get_space_channels", "set_space_channels"]),
+        ops_tool("cms_delivery", CMS_DELIVERY_OPS),
+    ],
+    "prod": CATALOG
+    + [
+        ops_tool("cms_content", CMS_CONTENT_OPS),
+        ops_tool("cms_delivery", [op for op in CMS_DELIVERY_OPS if op != "search"]),
+    ],
+}
+
+
+@pytest.fixture
+def ops_cats(tmp_path, monkeypatch) -> Path:
+    no_network(monkeypatch)
+    directory = tmp_path / "cats"
+    directory.mkdir()
+    for server, data in OPS_CATALOGS.items():
+        (directory / f"{server}.json").write_text(json.dumps(data), encoding="utf-8")
+    return directory
+
+
+def ops_live(tmp_path: Path, cats: Path, content: str, server: str = "prod") -> list[str]:
+    cat, warnings = checker.build_catalog(server, cats)
+    assert warnings == []
+    return live(tmp_path, content, cat=cat)
+
+
+NOT_ON_PROD = "[prod] cms_content: no `get_space_channels` operation on the prod server"
+
+
+def test_operation_right_after_its_tool(tmp_path, ops_cats):
+    # The sf-cms shape that reached prod unchecked (skills PR #212).
+    content = "The channels it is connected to, from `cms_content` `get_space_channels`.\n"
+    assert ops_live(tmp_path, ops_cats, content) == [NOT_ON_PROD]
+    assert ops_live(tmp_path, ops_cats, content, server="develop") == []
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "`cms_content` with operation `get_space_channels`",
+        "`cms_content` with `get_space_channels`",
+        "`cms_content` operation `get_space_channels`",
+        "`cms_content` (operation `get_space_channels`)",
+        "`cms_content`, operation `get_space_channels`",
+        '`cms_content` with `operation="get_space_channels"`',
+        "**`cms_content`** operation **`get_space_channels`**",
+        "`mcp__Cirra_AI__cms_content` `get_space_channels`",
+        "Read them with `cms_content`\n   `get_space_channels` first.",
+    ],
+)
+def test_operation_after_its_tool_in_other_phrasings(tmp_path, ops_cats, prose):
+    assert ops_live(tmp_path, ops_cats, prose + "\n") == [NOT_ON_PROD]
+
+
+def test_operations_listed_in_a_table_cell(tmp_path, ops_cats):
+    content = (
+        "| Task | Tool |\n| --- | --- |\n"
+        "| Link a workspace to channels | `cms_content` (`get_space_channels`, `set_space_channels`) |\n"
+        "| Same, as a slash list | `cms_content` `get_space` / `get_space_channels` or `set_space_channels` |\n"
+    )
+    assert ops_live(tmp_path, ops_cats, content) == [
+        NOT_ON_PROD,
+        "[prod] cms_content: no `set_space_channels` operation on the prod server",
+        NOT_ON_PROD,
+        "[prod] cms_content: no `set_space_channels` operation on the prod server",
+    ]
+    assert ops_live(tmp_path, ops_cats, content, server="develop") == []
+
+
+def test_a_bare_operation_is_checked_against_every_tool(tmp_path, ops_cats):
+    content = "Verify with `get_space_channels`, then read the site through delivery.\n"
+    assert ops_live(tmp_path, ops_cats, content) == [
+        "[prod] get_space_channels: not an operation of any tool on the prod server"
+    ]
+    assert ops_live(tmp_path, ops_cats, content, server="develop") == []
+
+
+def test_an_operation_another_tool_has_is_checked_against_its_own_tool(tmp_path, ops_cats):
+    # On prod `search` is a cms_content operation but not a cms_delivery one. Only the
+    # tool-scoped check sees that; the bare `search` passes because some tool has it.
+    content = "Delivery: `cms_delivery` `search`. Authoring: `cms_content` `search`. Or just `search`.\n"
+    assert ops_live(tmp_path, ops_cats, content) == [
+        "[prod] cms_delivery: no `search` operation on the prod server"
+    ]
+    assert ops_live(tmp_path, ops_cats, content, server="develop") == []
+
+
+def test_an_operation_both_servers_have_passes(tmp_path, ops_cats):
+    content = (
+        "Find it with `cms_content` operation `list_spaces`, then `cms_content` (`get_space`, `publish`).\n"
+        "`cms_delivery` with `list_channels`; bare `get_content` and `update` too.\n"
+    )
+    assert ops_live(tmp_path, ops_cats, content) == []
+
+
+def test_only_known_operations_count(tmp_path, ops_cats):
+    # Parameter names, field values and plain words are not operations, and do not
+    # carry the tool on to a later span either.
+    content = (
+        "`cms_content` (`spaceId`, `get_space_channels`) takes a `Status` and a `spaceId`.\n"
+        "`soql_query` `fields`, `operation=\"merge_all\"`, `some_new_thing`.\n"
+    )
+    assert ops_live(tmp_path, ops_cats, content) == [
+        "[prod] get_space_channels: not an operation of any tool on the prod server"
+    ]
+
+
+def test_an_operation_away_from_its_tool_is_checked_against_every_tool(tmp_path, ops_cats):
+    # Other words, a sentence end or a new table cell between them: no longer "right after".
+    content = (
+        "Use `cms_delivery` for every operation except `search`.\n"
+        "Call `cms_delivery`. Then `search`.\n"
+        "| `cms_delivery` | `search` |\n"
+        "`cms_delivery` (`get_content`) or `search`\n"
+        "`cms_delivery`\n\n`search`\n"
+    )
+    assert ops_live(tmp_path, ops_cats, content) == []
+
+
+def test_operations_of_a_tool_the_server_lacks_are_left_to_rule_10(tmp_path, ops_cats):
+    content = "`experience_site_read` `get_space_channels`\n"
+    cat = checker.Catalog("prod", checker.parse_catalog(OPS_CATALOGS["prod"]), {"experience_site_read"}, {})
+    # Without other_ops the operation is unknown, so only the tool is reported.
+    assert live(tmp_path, content, cat=cat) == ["[prod] experience_site_read: not a tool on the prod server"]
+    other_ops = {"experience_site_read": {"get_space_channels"}}
+    cat = checker.Catalog("prod", checker.parse_catalog(OPS_CATALOGS["prod"]), {"experience_site_read"}, other_ops)
+    assert live(tmp_path, content, cat=cat) == ["[prod] experience_site_read: not a tool on the prod server"]
+
+
+def test_operations_in_code_blocks_are_left_to_rule_13(tmp_path, ops_cats):
+    content = fenced("`get_space_channels`") + '`cms_content(operation="get_space_channels")`\n'
+    assert ops_live(tmp_path, ops_cats, content) == [
+        "[prod] cms_content: `operation=\"get_space_channels\"` is not one of "
+        "`search`, `get`, `list_spaces`, `get_space`, `list_channels`, `publish`"
+    ]
+
+
+def test_operation_mentions_honor_the_allow_marker(tmp_path, ops_cats):
+    content = (
+        "<!-- mcp-signatures: allow -->\n"
+        "If `cms_content` does not offer `get_space_channels`, skip the check.\n"
+        "\n"
+        "Later, `get_space_channels` is not covered by the marker.\n"
+    )
+    assert ops_live(tmp_path, ops_cats, content) == [
+        "[prod] get_space_channels: not an operation of any tool on the prod server"
+    ]
+
+
+def test_operations_are_not_checked_without_a_catalog(tmp_path):
+    assert messages(tmp_path, "`cms_content` `get_space_channels`\n") == []
+
+
+def test_skill_copies_of_shared_references_are_skipped(tmp_path, ops_cats, monkeypatch, capsys):
+    # A skill's copy of a shared reference is generated; only the shared original is checked.
+    monkeypatch.setattr(checker, "REPO_ROOT", tmp_path)
+    content = "| Link a workspace | `cms_content` (`get_space_channels`) |\n"
+    shared = tmp_path / "shared" / "references" / "cirra-mcp-tools.md"
+    copy = tmp_path / "skills" / "sf-cms" / "references" / "cirra-mcp-tools.md"
+    for path in (shared, copy):
+        path.parent.mkdir(parents=True)
+        path.write_text(content, encoding="utf-8")
+    args = ["--server", "prod", "--catalog-dir", str(ops_cats)]
+    assert checker.main([str(tmp_path / "skills"), *args]) == 0
+    assert checker.main([str(tmp_path / "shared" / "references"), *args]) == 1
+    assert f"{shared}:1: {NOT_ON_PROD}" in capsys.readouterr().out
+
+
+def test_an_unreachable_other_catalog_leaves_only_the_servers_operations(tmp_path, monkeypatch):
+    # With --offline-ok and no develop catalog, a develop-only operation is unknown, so
+    # it is not reported (the warning says so), and nothing is mistaken for one.
+    no_network(monkeypatch)
+    (tmp_path / "prod.json").write_text(json.dumps(OPS_CATALOGS["prod"]), encoding="utf-8")
+    cat, warnings = checker.build_catalog("prod", tmp_path, require_all=False)
+    assert warnings and "tool and operation names" in warnings[0]
+    assert live(tmp_path, "`cms_content` `get_space_channels`, `cms_delivery` `search`\n", cat=cat) == [
+        "[prod] cms_delivery: no `search` operation on the prod server"
+    ]
+
+
 def messages_for(tmp_path: Path, name: str, content: str) -> list[str]:
     path = tmp_path / name
     path.write_text(content, encoding="utf-8")
@@ -551,7 +757,7 @@ def test_main_needs_both_catalogs_unless_offline_ok(tmp_path, monkeypatch, capsy
     assert checker.main([str(doc.parent), "--server", "prod", "--catalog-dir", str(cats)]) == 2
     assert "needed to recognize develop-only tools" in capsys.readouterr().err
     assert checker.main([str(doc.parent), "--server", "prod", "--catalog-dir", str(cats), "--offline-ok"]) == 0
-    assert "only prod's tool names are recognized" in capsys.readouterr().err
+    assert "only prod's tool and operation names are recognized" in capsys.readouterr().err
 
 
 def test_main_exit_codes(tmp_path, monkeypatch, capsys):
