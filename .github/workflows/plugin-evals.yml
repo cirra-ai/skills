@@ -2,13 +2,20 @@ name: Plugin evals
 
 # Runs the cirra-ai-sf plugin's `claude plugin eval` cases in
 # evals/cirra-ai-sf/ through scripts/run-plugin-evals.sh. Manual only: every
-# run is a real model call billed to the ANTHROPIC_API_KEY repository secret.
+# run is a real model call, billed to the Anthropic workspace in the job's
+# env below. No API key is stored: Claude Code exchanges a
+# GitHub OIDC token for a short-lived Anthropic token (workload identity
+# federation, https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions).
 # The cases need no Salesforce org (mocks answer every Cirra AI tool call) and
 # grant no shell tools, so the runner needs no sandbox setup.
 #
 # Docs: https://code.claude.com/docs/en/plugin-evals ("Run evals in CI")
 
 on:
+  # Temporary: runs once on this branch to test federation before merge.
+  push:
+    branches: [claude/plugin-evals-workflow]
+    paths: [.github/workflows/plugin-evals.yml]
   workflow_dispatch:
     inputs:
       case:
@@ -34,6 +41,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # the GitHub OIDC token that federation exchanges
 
 concurrency:
   group: plugin-evals
@@ -43,6 +51,14 @@ jobs:
   evals:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Read by Claude Code for workload identity federation:
+      # https://platform.claude.com/docs/en/manage-claude/wif-reference
+      ANTHROPIC_FEDERATION_RULE_ID: fdrl_01FLsTkD4ZkTBpxYAWTsJTne
+      ANTHROPIC_ORGANIZATION_ID: 040d0df8-8fd4-4f95-8a58-afadc24046b2
+      ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01RogbZfYQMPfLPK3wFEPmjG
+      ANTHROPIC_WORKSPACE_ID: wrkspc_01HvwPeJ27Fa3PEoaapGLfJ7
+      ANTHROPIC_IDENTITY_TOKEN_FILE: /tmp/github-oidc-token
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -50,37 +66,55 @@ jobs:
         with:
           node-version: lts/*
 
-      - name: Check the API key secret is set
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::The ANTHROPIC_API_KEY repository secret is not set. Add it under Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-
       - name: Install Claude Code
         env:
-          CLAUDE_CODE_VERSION: ${{ inputs.claude_code_version }}
+          CLAUDE_CODE_VERSION: ${{ inputs.claude_code_version || 'latest' }}
         run: |
           npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
           claude --version
+
+      # A GitHub OIDC token expires after about 5 minutes, and Anthropic accepts
+      # each one only once (its jti claim). The eval starts a Claude Code session
+      # for every run, and each session exchanges the token in the file on its
+      # own, so a background loop writes a fresh token every 10 seconds for the
+      # rest of the job. The WIF guide suggests such a loop for long jobs.
+      - name: Keep a fresh GitHub OIDC token in the identity token file
+        run: |
+          fetch_token() {
+            curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+              | jq -er .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" \
+              && mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+          }
+          fetch_token
+          (
+            while sleep 10; do
+              fetch_token || echo "$(date -u +%FT%TZ) token refresh failed" >> "$RUNNER_TEMP/oidc-refresh.log"
+            done
+          ) > /dev/null 2>&1 &
 
       # --trust-plugin: a CI run cannot answer the first-run trust prompt.
       # --ablation none: no no-plugin baseline, whose runs fail by design.
       # The default --threshold 1.0 fails the job if any grader fails in any run.
       - name: Run the evals
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CASE: ${{ inputs.case }}
-          RUNS: ${{ inputs.runs }}
-          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+          RUNS: ${{ inputs.runs || 3 }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd || 15 }}
         run: |
           args=(--trust-plugin --no-publish --ablation none --runs "$RUNS" --max-cost-usd "$MAX_COST_USD")
           if [ -n "$CASE" ]; then
             args+=(--case "$CASE")
           fi
           scripts/run-plugin-evals.sh "${args[@]}"
+
+      - name: Report token refresh failures
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/oidc-refresh.log" ]; then
+            echo "::warning::The GitHub OIDC token refresh failed at least once:"
+            cat "$RUNNER_TEMP/oidc-refresh.log"
+          fi
 
       - name: Upload the results and report
         if: always()

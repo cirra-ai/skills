@@ -183,9 +183,20 @@ The job fails when the eval stops early or any grader fails in any run. The run'
 `report.html` included, is uploaded as the artifact `plugin-evals-` followed
 by the run ID.
 
-The workflow needs an `ANTHROPIC_API_KEY` repository secret, and its runs are
-billed to that key's account. Without the secret, the job stops before it installs
-Claude Code, with an error.
+The workflow stores no API key. It signs in with workload identity federation:
+the runner asks GitHub for an OIDC token, and Claude Code exchanges it for a
+short-lived Anthropic token
+([Anthropic docs: GitHub Actions](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions)).
+The federation rule, organization, service account and workspace IDs are in the
+workflow's `env`, and the runs are billed to that workspace. A GitHub OIDC token
+expires after about five minutes and Anthropic accepts each one only once, so
+the workflow writes a fresh token to the file every 10 seconds while the evals
+run.
+
+The federation rule in the Claude Console must accept the workflow's token.
+Keep it limited to the `workflow` claim `Plugin evals` and the `ref` claim
+`refs/heads/main`: Anthropic's guide warns that a rule without a `ref`
+condition also matches pull request runs from forks.
 
 ## Tool schemas
 
