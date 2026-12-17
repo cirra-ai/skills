@@ -25,6 +25,8 @@ Usage:
 
 Output:
     skills/<skill-dir>/references/<type>-metadata-schema.json  (overwrites existing)
+    A schema over MAX_SCHEMA_FILE_BYTES is split: the main file lists its part
+    files (<type>-metadata-schema-part2.json, ...) in "x-defs-parts".
 
 When an existing schema file is found, any hand-curated "description" fields on
 properties are preserved in the newly generated output.
@@ -42,6 +44,14 @@ SCRIPT_DIR = Path(__file__).parent
 SKILLS_DIR = SCRIPT_DIR.parent / "skills"  # skills/ root containing all skill dirs
 
 XSD_NS = "http://www.w3.org/2001/XMLSchema"
+
+# The Claude plugin directory asks to "Keep every file that isn't an image or
+# font under 256 KiB" (https://claude.com/docs/plugins/pre-submission-checklist.md).
+# A schema bigger than this is split: the main file keeps the first $defs and
+# lists the part files in "x-defs-parts"; each part holds more $defs. The
+# margin under 256 KiB leaves room for growth between pulls.
+MAX_SCHEMA_FILE_BYTES = 200 * 1024
+PARTS_KEY = "x-defs-parts"
 
 # Metadata types and their XSD type prefixes. The key is the CLI-friendly
 # name; the value is (type_prefix, root_type_name, skill_dir, output_filename).
@@ -357,8 +367,7 @@ def merge_descriptions(new_schema, existing_path):
         return
 
     try:
-        with open(existing_path) as f:
-            old = json.load(f)
+        old = load_schema_file(existing_path)
     except (json.JSONDecodeError, OSError):
         return
 
@@ -384,6 +393,87 @@ def merge_descriptions(new_schema, existing_path):
                 new_prop["description"] = old_prop["description"]
 
 
+def load_schema_file(path):
+    """Load a schema written by write_schema_files, merging its part files."""
+    path = Path(path)
+    with open(path, encoding="utf-8") as f:
+        schema = json.load(f)
+    for part_name in schema.pop(PARTS_KEY, []):
+        with open(path.parent / Path(part_name).name, encoding="utf-8") as f:
+            schema.setdefault("$defs", {}).update(json.load(f).get("$defs", {}))
+    return schema
+
+
+def _part_paths(output_path):
+    """Existing part files of a schema, e.g. flow-metadata-schema-part2.json."""
+    return sorted(output_path.parent.glob(f"{output_path.stem}-part*.json"))
+
+
+def _dump(obj):
+    return json.dumps(obj, indent=2) + "\n"
+
+
+def write_schema_files(schema, output_path, max_bytes=MAX_SCHEMA_FILE_BYTES):
+    """Write a schema, split into part files when one file would exceed max_bytes.
+
+    Returns the paths written. Part files left over from an earlier, larger
+    schema are removed.
+    """
+    output_path = Path(output_path)
+    defs = schema.get("$defs", {})
+    files = {}
+
+    if len(_dump(schema).encode("utf-8")) <= max_bytes or not defs:
+        files[output_path] = schema
+    else:
+        # Group $defs greedily, in their original order, into chunks that fit.
+        # The main file also carries the header keys and the parts list, so it
+        # gets a smaller budget.
+        header = {k: v for k, v in schema.items() if k != "$defs"}
+        chunks, current, size = [], {}, 0
+        budget = max_bytes - len(_dump(header).encode("utf-8")) - 1024
+        for name, definition in defs.items():
+            def_size = len(_dump({"$defs": {name: definition}}).encode("utf-8"))
+            if current and size + def_size > budget:
+                chunks.append(current)
+                current, size, budget = {}, 0, max_bytes - 1024
+            current[name] = definition
+            size += def_size
+        chunks.append(current)
+
+        part_names = [f"{output_path.stem}-part{i}.json" for i in range(2, len(chunks) + 1)]
+        main = {}
+        for key, value in schema.items():
+            if key == "$defs":
+                main[PARTS_KEY] = part_names
+                main["$defs"] = chunks[0]
+            else:
+                main[key] = value
+        files[output_path] = main
+        for i, (part_name, chunk) in enumerate(zip(part_names, chunks[1:], strict=True), start=2):
+            files[output_path.parent / part_name] = {
+                "$comment": (
+                    f"Part {i} of {output_path.name}: more of its $defs, split off so "
+                    f"each file stays under {max_bytes // 1024} KiB. Load the schema "
+                    f"through {output_path.name}, which lists its parts in {PARTS_KEY}."
+                ),
+                "$defs": chunk,
+            }
+
+    for path, content in files.items():
+        text = _dump(content)
+        if len(text.encode("utf-8")) > max_bytes:
+            raise ValueError(f"{path.name} would be {len(text.encode('utf-8'))} bytes, over {max_bytes}")
+    for stale in _part_paths(output_path):
+        if stale not in files:
+            stale.unlink()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    for path, content in files.items():
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(_dump(content))
+    return list(files)
+
+
 def pull_one(type_key, wsdl_content, api_version, output_override=None):
     """Pull a single metadata type schema from already-downloaded WSDL content."""
     type_prefix, root_type, skill_dir, default_filename = METADATA_TYPES[type_key]
@@ -400,11 +490,9 @@ def pull_one(type_key, wsdl_content, api_version, output_override=None):
     # Preserve hand-curated descriptions from the existing file
     merge_descriptions(schema, output_path)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w") as f:
-        json.dump(schema, f, indent=2)
-        f.write("\n")
-    print(f"Wrote {output_path}  ({len(schema.get('$defs', {}))} types)")
+    written = write_schema_files(schema, output_path)
+    names = ", ".join(p.name for p in written)
+    print(f"Wrote {names} in {output_path.parent}  ({len(schema.get('$defs', {}))} types)")
 
 
 def main():

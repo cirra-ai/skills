@@ -27,7 +27,11 @@ exclude_always:
 # Extra excludes for skills that previously failed ChatGPT ingest.
 exclude_by_skill:
   sf-flow:
+    # The schema and the part files it lists in x-defs-parts
+    # (scripts/pull_schema.py splits it to keep each file under 256 KiB).
     - references/flow-metadata-schema.json
+    - references/flow-metadata-schema-part2.json
+    - references/flow-metadata-schema-part3.json
     - assets/autolaunched-flow-template.xml
     - assets/bypass-check-decision.xml
     - assets/platform-event-flow-template.xml
