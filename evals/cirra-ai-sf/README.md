@@ -57,10 +57,11 @@ one call.
 ## Run
 
 Nothing runs these cases automatically: no CI job and no publish workflow
-starts them. Run them by hand, from the repository root, after a change that
-could alter what Claude does in them: a skill's wording on missing access, a
-mock, a grader. One run of one case (leave out `--case` and `--runs` to run
-every case three times):
+starts them. Start them by hand after a change that could alter what Claude
+does in them: a skill's wording on missing access, a mock, a grader. Run them
+from the repository root, or in GitHub Actions (see
+[In GitHub Actions](#in-github-actions)). One run of one case (leave out
+`--case` and `--runs` to run every case three times):
 
 ```bash
 scripts/run-plugin-evals.sh --case bulk-update-field-not-editable --runs 1 --ablation none --no-publish
@@ -85,6 +86,31 @@ That is expected. In the terminal they are the `[without]` runs, which score
 0.67 with a ✗ on those graders. The headline score ("Suite score · with plugin"), the pass
 mark and "Perfect runs" count only the runs with the plugin; the baseline adds
 only the "Plugin effect" difference, which says nothing useful here.
+
+### In GitHub Actions
+
+The **Plugin evals** workflow (`.github/workflows/plugin-evals.yml`) runs the
+same script on a GitHub runner. It starts only by hand: **Actions** →
+**Plugin evals** → **Run workflow**
+([GitHub docs: manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)).
+
+| Input                 | Default          | Meaning                                                           |
+| --------------------- | ---------------- | ----------------------------------------------------------------- |
+| `case`                | empty: all cases | Runs only the cases matching this name glob, passed as `--case`   |
+| `runs`                | `3`              | Runs per case                                                     |
+| `max_cost_usd`        | `5`              | Starts no new run once the cost reaches this, as `--max-cost-usd` |
+| `claude_code_version` | `latest`         | The `@anthropic-ai/claude-code` npm version the runner installs   |
+
+It always passes `--trust-plugin --no-publish --ablation none`, so it runs no
+baseline and does not publish the report to claude.ai; both cases, three runs
+each, cost about $2.
+The job fails when any grader fails in any run. The run's results folder,
+`report.html` included, is uploaded as the artifact `plugin-evals-` followed
+by the run ID.
+
+The workflow needs an `ANTHROPIC_API_KEY` repository secret, and its runs are
+billed to that key's account. Without the secret, the job stops before it installs
+Claude Code, with an error.
 
 ## Tool schemas
 
