@@ -47,6 +47,7 @@ The following skills are available or planned:
 | [sf-provisioning](skills/sf-provisioning/README.md)         | User and access provisioning — create users, grant or revoke capabilities, mirror access, offboard logins                            |
 | [sf-cms](skills/sf-cms/README.md)                           | Salesforce CMS content — author, publish, and verify what is live on a delivery channel                                              |
 | [sf-experience-cloud](skills/sf-experience-cloud/README.md) | Experience Cloud sites — list and inspect sites, create a site from a template, publish site changes                                 |
+| [sf-devops-promote](skills/sf-devops-promote/README.md)     | DevOps Center promotion — find what changed in a sandbox, work a work item, and promote it through a pipeline stage                  |
 
 The skills can either be installed individually, or as a bundle. See details for each AI platform below.
 
