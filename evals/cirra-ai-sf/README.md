@@ -5,10 +5,12 @@ These are `claude plugin eval` cases for the plugin
 Each case gives Claude Code a request with this plugin loaded, answers its Cirra
 AI tool calls from mocks instead of a real Salesforce org, and scores what it did.
 
-The folder lives in the plugin because `claude plugin eval` looks for cases
-below the plugin directory. It is not a generated copy:
-`scripts/sync-plugin-skills.sh` only writes `plugins/cirra-ai-sf/skills/`, and
-`scripts/package-all.sh` leaves `evals/` out of the plugin zip.
+The cases live outside the plugin folder, so the plugin that users install,
+and that the Claude plugin directory scans, does not carry them.
+`claude plugin eval` reads cases only from a folder below the plugin, so
+`scripts/run-plugin-evals.sh` copies `plugins/cirra-ai-sf/` to
+`evals/.build/cirra-ai-sf/`, adds these cases as that copy's `evals/` folder,
+and runs the eval on the copy.
 
 ## Terms
 
@@ -61,13 +63,17 @@ mock, a grader. One run of one case (leave out `--case` and `--runs` to run
 every case three times):
 
 ```bash
-claude plugin eval plugins/cirra-ai-sf --case bulk-update-field-not-editable --runs 1 --ablation none --no-publish
+scripts/run-plugin-evals.sh --case bulk-update-field-not-editable --runs 1 --ablation none --no-publish
 ```
 
+Every `claude plugin eval` option passes through. Before a run in a plugin
+folder, `claude plugin eval` can ask you to confirm that you trust it;
+`--trust-plugin` answers yes.
+
 Runs use your own Claude usage: in trial runs, one run cost 5 to 20 cents.
-Results are written to `evals/results/`, which git ignores. Each time you start
-the command, it makes a folder there whose `report.html` is the report to open
-in a browser.
+Each time you start the script, it makes a folder in
+`evals/cirra-ai-sf/results/`, which git ignores, whose `report.html` is the
+report to open in a browser.
 
 `--ablation none` leaves out the baseline. Without it, the cases also run
 without the plugin, and the report adds a **Baseline (no plugin)** section.
