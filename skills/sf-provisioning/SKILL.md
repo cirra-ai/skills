@@ -2,7 +2,7 @@
 name: sf-provisioning
 plugin: cirra-ai-sf
 metadata:
-  version: 1.1.5
+  version: 1.1.6
 argument-hint: '[create-user|grant|revoke|deactivate|mirror] {user|capability} ...'
 description: >
   Salesforce user and access provisioning expert. Use whenever the user wants to create a
@@ -101,7 +101,7 @@ Parse the request to determine which workflow to follow:
 | `mirror`, "same access as <person>", clone access                                                | Mirror a User       |
 | _(unclear)_                                                                                      | Ask the user        |
 
-When the archetype or scope is ambiguous, **you MUST use `AskUserQuestion`** before acting
+When the archetype or scope is ambiguous, **you MUST ask the user in the conversation** before acting
 (e.g. "Is this an internal admin, a contractor, or an integration user?"). Do not guess the
 license/profile.
 
