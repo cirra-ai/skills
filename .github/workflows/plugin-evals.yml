@@ -29,6 +29,11 @@ on:
         required: false
         default: 15
         type: number
+      judge_model:
+        description: "Model that judges llm graders and answers agent mocks (e.g. sonnet). Empty uses Claude Code's background-task model."
+        required: false
+        default: ""
+        type: string
       claude_code_version:
         description: "npm version of @anthropic-ai/claude-code to install"
         required: false
@@ -97,10 +102,14 @@ jobs:
           CASE: ${{ inputs.case }}
           RUNS: ${{ inputs.runs }}
           MAX_COST_USD: ${{ inputs.max_cost_usd }}
+          JUDGE_MODEL: ${{ inputs.judge_model }}
         run: |
           args=(--trust-plugin --no-publish --ablation none --runs "$RUNS" --max-cost-usd "$MAX_COST_USD")
           if [ -n "$CASE" ]; then
             args+=(--case "$CASE")
+          fi
+          if [ -n "$JUDGE_MODEL" ]; then
+            args+=(--judge-model "$JUDGE_MODEL")
           fi
           scripts/run-plugin-evals.sh "${args[@]}"
 
