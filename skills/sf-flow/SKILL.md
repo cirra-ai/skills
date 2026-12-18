@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.16
+  version: 2.5.17
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -26,10 +26,14 @@ Parse `$ARGUMENTS` to determine the action:
 | `validate`, review, score      | Validate Flow            |
 | _(no argument or unclear)_     | Ask the user (see below) |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Create** — generate a new Flow\n2. **Update** — fetch, modify, validate, and redeploy\n3. **Validate** — score an existing Flow")
+```text
+What would you like to do?
+
+1. **Create** — generate a new Flow
+2. **Update** — fetch, modify, validate, and redeploy
+3. **Validate** — score an existing Flow
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
@@ -71,8 +75,8 @@ When a request is to build an approval (e.g. "create an approval process", "requ
 
 **If the user has not explicitly named the engine, ASK (one question) and recommend Flow Approval Orchestration.** Do not default silently.
 
-```
-AskUserQuestion(question="Build this as a **Flow Approval Orchestration** (recommended — record-change auto-trigger, audit trace, Salesforce's strategic direction) or a **legacy Approval Process** (simpler, built-in delegate approver)?")
+```text
+Build this as a **Flow Approval Orchestration** (recommended — record-change auto-trigger, audit trace, Salesforce's strategic direction) or a **legacy Approval Process** (simpler, built-in delegate approver)?
 ```
 
 **Set expectations up front (true for BOTH engines):**
@@ -96,7 +100,7 @@ Create a new Flow following Summer '26 best practices.
 
 ### Step 1. Gather requirements
 
-Use AskUserQuestion to collect:
+Ask the user in the conversation for:
 
 - **Flow type**: Record-Triggered, Screen, Autolaunched, Scheduled, or Platform Event-Triggered
 - **Trigger object** (if record-triggered): which Salesforce object

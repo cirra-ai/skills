@@ -3,7 +3,7 @@ name: sf-diagram
 plugin: cirra-ai-sf
 argument-hint: '[oauth|erd|integration|landscape|hierarchy|agentforce] ...'
 metadata:
-  version: 2.0.7
+  version: 2.0.8
 description: >
   Creates Salesforce architecture diagrams using Mermaid with ASCII fallback. Use when
   visualizing OAuth flows, data models (ERDs), integration sequences, system landscapes,
@@ -59,10 +59,17 @@ Parse `$ARGUMENTS` to determine the diagram type before gathering further requir
 | `agentforce`                  | Agentforce agent flow diagram       |
 | _(no argument)_               | Ask the user (see below)            |
 
-When the diagram type is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the diagram type is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What type of diagram would you like to create?\n\n1. **OAuth flow** — Authorization Code, JWT Bearer, PKCE, etc.\n2. **ERD / data model** — object relationships from org metadata\n3. **Integration sequence** — API callouts, event-driven flows\n4. **System landscape** — high-level architecture\n5. **Role hierarchy** — user/permission hierarchy\n6. **Agentforce** — agent topic and action flows")
+```text
+What type of diagram would you like to create?
+
+1. **OAuth flow** — Authorization Code, JWT Bearer, PKCE, etc.
+2. **ERD / data model** — object relationships from org metadata
+3. **Integration sequence** — API callouts, event-driven flows
+4. **System landscape** — high-level architecture
+5. **Role hierarchy** — user/permission hierarchy
+6. **Agentforce** — agent topic and action flows
 ```
 
 Do NOT guess the diagram type or default to one. Wait for the user's answer.

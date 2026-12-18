@@ -143,10 +143,10 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Tool params**: `(no parameters)`
 - **Should call**: `cirra_ai_init`, `cms_content`
 - **Should NOT call**: `cms_delivery`, `metadata_create`
-- **Should ask user**: yes (must use `AskUserQuestion` to resolve which workspace and content type before authoring)
+- **Should ask user**: yes (must ask the user which workspace and content type to use before authoring)
 - **Follow-up skills**: `sf-metadata`
 
-**Notes**: Workspace and content type are ambiguous. Per SKILL.md the skill MUST call `AskUserQuestion` rather than guessing a `spaceId` or content type. `list_spaces` may run first to offer the real options.
+**Notes**: Workspace and content type are ambiguous. Per SKILL.md the skill MUST ask the user rather than guessing a `spaceId` or content type. `list_spaces` may run first to offer the real options.
 
 ---
 
