@@ -53,8 +53,8 @@ Components are registered only when the work item is **synced** with `devops_wri
 | a team that deploys from GitHub without DevOps Center                         | Out of scope (say so)     |
 | _(unclear)_                                                                   | Ask the user              |
 
-When the target stage, the pipeline, or the set of components is ambiguous, **you MUST use
-`AskUserQuestion`** before acting.
+When the target stage, the pipeline, or the set of components is ambiguous, **you MUST ask the
+user in the conversation** before acting.
 
 ## CRITICAL: Check the tools, then call `cirra_ai_init()` FIRST
 
