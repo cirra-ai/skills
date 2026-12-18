@@ -28,6 +28,7 @@ import os
 import sys
 import xml.etree.ElementTree as ET
 from typing import Any
+from urllib.parse import urlparse
 
 import jsonschema
 
@@ -119,20 +120,42 @@ def _get_object_ref(schema: dict, parent_def: str, field_name: str) -> str | Non
 # ═══════════════════════════════════════════════════════════════════════
 
 
+def _map_refs(node: Any, fn) -> Any:
+    """Return a copy of node with every "$ref" string replaced by fn(ref)."""
+    if isinstance(node, dict):
+        return {k: fn(v) if k == "$ref" and isinstance(v, str) else _map_refs(v, fn) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_map_refs(v, fn) for v in node]
+    return node
+
+
 def _load_schema() -> dict:
     """Load the JSON schema.
 
     The schema is split across files so each stays under the Claude plugin
     directory's per-file size limit: the main file lists the others in
-    ``x-defs-parts``, and their ``$defs`` are merged into it here.
+    ``x-defs-parts``, and their ``$defs`` are merged into it here. A ``$ref``
+    into another file (``...-part3.json#/$defs/FlowStart``) becomes a local
+    one (``#/$defs/FlowStart``), since every definition is local once merged.
     """
     with open(_SCHEMA_PATH, encoding="utf-8") as f:
         schema = json.load(f)
-    for part_name in schema.pop("x-defs-parts", []):
-        part_path = os.path.join(_REFERENCES_DIR, os.path.basename(part_name))
-        with open(part_path, encoding="utf-8") as f:
+    part_names = [os.path.basename(name) for name in schema.pop("x-defs-parts", [])]
+    if not part_names:
+        return schema
+    for part_name in part_names:
+        with open(os.path.join(_REFERENCES_DIR, part_name), encoding="utf-8") as f:
             schema.setdefault("$defs", {}).update(json.load(f).get("$defs", {}))
-    return schema
+    # Part files refer to the main file by the last segment of its $id.
+    file_names = {os.path.basename(_SCHEMA_PATH), *part_names}
+    if schema.get("$id"):
+        file_names.add(os.path.basename(urlparse(schema["$id"]).path))
+
+    def localize(ref: str) -> str:
+        file_name, hash_sign, fragment = ref.partition("#")
+        return f"#{fragment}" if hash_sign and file_name in file_names else ref
+
+    return _map_refs(schema, localize)
 
 
 def _strip_ns(tag: str) -> str:
