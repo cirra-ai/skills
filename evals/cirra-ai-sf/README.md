@@ -130,10 +130,11 @@ every `prompt.md`. When cloud-app's general text changes, replace the mock's
 ## Run
 
 Nothing runs these cases automatically: no CI job and no publish workflow
-starts them. Run them by hand, from the repository root, after a change that
-could alter what Claude does in them: a skill's wording on missing access, a
-mock, a grader. One run of one case (leave out `--case` and `--runs` to run
-every case three times):
+starts them. Start them by hand after a change that could alter what Claude
+does in them: a skill's wording on missing access, a mock, a grader. Run them
+from the repository root, or in GitHub Actions (see
+[In GitHub Actions](#in-github-actions)). One run of one case (leave out
+`--case` and `--runs` to run every case three times):
 
 ```bash
 scripts/run-plugin-evals.sh --case bulk-update-field-not-editable --runs 1 --ablation none --no-publish
@@ -158,6 +159,44 @@ That is expected. In the terminal they are the `[without]` runs, which score
 0.67 with a ✗ on those graders. The headline score ("Suite score · with plugin"), the pass
 mark and "Perfect runs" count only the runs with the plugin; the baseline adds
 only the "Plugin effect" difference, which says nothing useful here.
+
+### In GitHub Actions
+
+The **Plugin evals** workflow (`.github/workflows/plugin-evals.yml`) runs the
+same script on a GitHub runner. It starts only by hand: **Actions** →
+**Plugin evals** → **Run workflow**
+([GitHub docs: manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)).
+
+| Input                 | Default          | Meaning                                                           |
+| --------------------- | ---------------- | ----------------------------------------------------------------- |
+| `case`                | empty: all cases | Runs only the cases matching this name glob, passed as `--case`   |
+| `runs`                | `3`              | Runs per case                                                     |
+| `max_cost_usd`        | `15`             | Starts no new run once the cost reaches this, as `--max-cost-usd` |
+| `claude_code_version` | `latest`         | The `@anthropic-ai/claude-code` npm version the runner installs   |
+
+It always passes `--trust-plugin --no-publish --ablation none`, so it runs no
+baseline and does not publish the report to claude.ai. With the defaults it
+runs every case three times. On 2026-12-17 that came to 18 runs of the six cases,
+which took about 8 minutes and cost $3.87 in all, $0.09 to $0.47 per run. When the cost
+reaches `max_cost_usd`, the eval stops with partial results.
+The job fails when the eval stops early or any grader fails in any run. The run's results folder,
+`report.html` included, is uploaded as the artifact `plugin-evals-` followed
+by the run ID.
+
+The workflow stores no API key. It signs in with workload identity federation:
+the runner asks GitHub for an OIDC token, and Claude Code exchanges it for a
+short-lived Anthropic token
+([Anthropic docs: GitHub Actions](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions)).
+The federation rule, organization, service account and workspace IDs are in the
+workflow's `env`, and the runs are billed to that workspace. A GitHub OIDC token
+expires after about five minutes and Anthropic accepts each one only once, so
+the workflow writes a fresh token to the file every 10 seconds while the evals
+run.
+
+The federation rule in the Claude Console must accept the workflow's token.
+Keep it limited to the `workflow` claim `Plugin evals` and the `ref` claim
+`refs/heads/main`: Anthropic's guide warns that a rule without a `ref`
+condition also matches pull request runs from forks.
 
 ## Tool schemas
 
