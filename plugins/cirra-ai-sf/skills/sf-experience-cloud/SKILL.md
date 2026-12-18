@@ -2,7 +2,7 @@
 name: sf-experience-cloud
 plugin: cirra-ai-sf
 metadata:
-  version: 1.0.1
+  version: 1.1.0
 argument-hint: '[list|get|templates|create|publish|content] {site-name|communityId} ...'
 description: >
   Salesforce Experience Cloud site expert. Use whenever the user wants to list or inspect
@@ -12,9 +12,8 @@ description: >
   skill for "publish the site", "make my site changes live", "create a customer or partner
   portal", "what sites do we have", or "what content is on the site" requests, even when phrased
   casually, because it enforces looking up the site ID instead of guessing it and treats creating
-  and publishing a site as separately approved steps. Also use it to explain which site settings
-  (activation, members, audiences, moderation, branding, pages) are changed in Experience Builder
-  or Experience Workspaces rather than through Cirra AI.
+  and publishing a site as separately approved steps. Also use it for navigation menus,
+  moderation, audiences and topics, and to say which settings are changed in Experience Builder.
   Usage: /sf-experience-cloud [list|get|templates|create|publish|content] ...
 ---
 
@@ -41,17 +40,17 @@ A guessed ID either fails or, worse, acts on a different site.
 
 ## Dispatch
 
-| Intent                                                                         | Workflow             |
-| ------------------------------------------------------------------------------ | -------------------- |
-| `list`, "what sites do we have", find a site                                   | List Sites           |
-| `get`, inspect a site, "what is the site's URL / status"                       | Inspect a Site       |
-| `templates`, "which templates can I use"                                       | List Templates       |
-| `create`, new site, new portal or help center                                  | Create a Site        |
-| `publish`, "make my site changes live", publish after a deploy                 | Publish a Site       |
-| `content`, "what content is on the site", published CMS content of a site      | Site Content         |
-| activate, members, audiences, moderation, branding, pages, login, guest access | Outside the Tools    |
-| author, edit, or publish CMS content; CMS search indexing                      | Hand off to `sf-cms` |
-| _(unclear)_                                                                    | Ask the user         |
+| Intent                                                                        | Workflow             |
+| ----------------------------------------------------------------------------- | -------------------- |
+| `list`, "what sites do we have", find a site                                  | List Sites           |
+| `get`, inspect a site, "what is the site's URL / status"                      | Inspect a Site       |
+| `templates`, "which templates can I use"                                      | List Templates       |
+| `create`, new site, new portal or help center                                 | Create a Site        |
+| `publish`, "make my site changes live", publish after a deploy                | Publish a Site       |
+| `content`, "what content is on the site", published CMS content of a site     | Site Content         |
+| navigation, moderation, audiences, topics, activate, members, branding, pages | Other Site Settings  |
+| author, edit, or publish CMS content; CMS search indexing                     | Hand off to `sf-cms` |
+| _(unclear)_                                                                   | Ask the user         |
 
 When the site, template, or intent is ambiguous, **you MUST use `AskUserQuestion`** before acting.
 
@@ -237,20 +236,29 @@ Use this for "what content does the site show?".
    published content: drafts, authoring, and "why isn't this showing?" diagnosis belong to
    `sf-cms`.
 
-### Outside the Tools
+### Other Site Settings
 
-Cirra AI has no tool for these site settings. Say so, say where the change is made, and give the
-user the Experience Builder URL from `get_site` when the response has one. Do not try another
-route.
+The site tools only list, create and publish sites. Some other site settings are records or
+metadata that the other Cirra AI tools change; the rest are changed in Experience Builder or
+Experience Workspaces. Use the route in the table. Where there is no tool, say so, say where the
+change is made, and give the user the Experience Builder URL from `get_site` when the response has
+one. Every change needs approval, as any other write does. The records follow the team's
+business-data access setting, while the site tools follow the metadata setting.
 
-| Setting                                                                           | Where it is changed                                                                                                                |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Activate or deactivate a site                                                     | Setup > Digital Experiences > Sites, then Experience Workspaces > Administration (activation sends a welcome email to all members) |
-| Members, login and registration, emails, site status and URL                      | Experience Workspaces > Administration                                                                                             |
-| Moderation, reputation                                                            | Experience Workspaces                                                                                                              |
-| Pages, navigation, components, theme and branding, audiences                      | Experience Builder (then publish with this skill)                                                                                  |
-| Chatter in a site (feeds, groups, posts)                                          | Not reachable through Cirra AI                                                                                                     |
-| Site configuration the Metadata API carries (for example `Network`, `CustomSite`) | `sf-metadata`, then publish with this skill                                                                                        |
+| Setting                                                                           | Where it is changed                                                                                                                         |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Navigation menus                                                                  | `sobject_dml` on `NavigationLinkSet` and `NavigationMenuItem` (API 45.0+; Experience Builder sites only; up to 20 items a menu)             |
+| Flagged items; moderation history                                                 | `soql_query`, and `sobject_dml` insert or delete, on `NetworkModeration`; `soql_query` on `NetworkActivityAudit`                            |
+| Moderation rules and keyword lists                                                | the `ModerationRule` and `KeywordList` metadata types (`sf-metadata`)                                                                       |
+| Audiences                                                                         | `soql_query`, and `sobject_dml` update or delete, on `Audience`; `Audience` records cannot be inserted, so create one in Experience Builder |
+| Navigational and featured topics; topics on records                               | the `ManagedTopics` metadata type (`sf-metadata`); `sobject_dml` insert or delete on `TopicAssignment`                                      |
+| A site's data categories                                                          | read with `soql_query` on `NetworkDataCategory`; no Cirra AI tool changes them                                                              |
+| Activate or deactivate a site                                                     | Setup > Digital Experiences > Sites, then Experience Workspaces > Administration (activation sends a welcome email to all members)          |
+| Members, login and registration, emails, site status and URL                      | Experience Workspaces > Administration                                                                                                      |
+| Reputation                                                                        | Experience Workspaces                                                                                                                       |
+| Pages, components, theme and branding                                             | Experience Builder (then publish with this skill)                                                                                           |
+| Chatter in a site (feeds, groups, posts)                                          | Read posts and comments with `soql_query` on `FeedItem` and `FeedComment`; posting is not reachable through Cirra AI                        |
+| Site configuration the Metadata API carries (for example `Network`, `CustomSite`) | `sf-metadata`, then publish with this skill                                                                                                 |
 
 Setup paths change between releases. When the user needs click-by-click steps, read the current
 Salesforce Help page with `sf-help-fetch` rather than reciting them from memory.
@@ -295,18 +303,18 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 
 ## Common Pitfalls
 
-| Pitfall                                                    | Fix                                                                                                                                                   |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Using a site name or URL prefix as `communityId`           | `list_sites` first; the ID starts with `0DB`                                                                                                          |
-| Typing a template name from memory                         | Use the exact string from `list_templates`                                                                                                            |
-| Bundling a publish into an earlier approval                | Ask again, separately, before every `publish_site`                                                                                                    |
-| Publishing a new site "to test it"                         | The first publish makes the URL live and lets members log in; say so before asking                                                                    |
-| Re-running create or publish because the job is slow       | Both run in the background; track `result.jobId`. A publish still running after 15 minutes has timed out and needs a new, separately approved publish |
-| Reporting a publish as done because the site reads `Live`  | A live site stays `Live` while a publish is pending or failed; only the job confirms it                                                               |
-| Treating `create_site` as "the site is ready"              | It starts a background job; the site still needs pages, members, and a publish                                                                        |
-| Expecting `list_site_contents` to show drafts              | It returns only published content; drafts are `sf-cms`                                                                                                |
-| Looking for a tool to change members, audiences, or themes | Those are Experience Builder and Experience Workspaces settings; say so                                                                               |
-| Missing `Inactive` sites in `list_sites`                   | Only users with Manage Experiences see them                                                                                                           |
+| Pitfall                                                   | Fix                                                                                                                                                   |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Using a site name or URL prefix as `communityId`          | `list_sites` first; the ID starts with `0DB`                                                                                                          |
+| Typing a template name from memory                        | Use the exact string from `list_templates`                                                                                                            |
+| Bundling a publish into an earlier approval               | Ask again, separately, before every `publish_site`                                                                                                    |
+| Publishing a new site "to test it"                        | The first publish makes the URL live and lets members log in; say so before asking                                                                    |
+| Re-running create or publish because the job is slow      | Both run in the background; track `result.jobId`. A publish still running after 15 minutes has timed out and needs a new, separately approved publish |
+| Reporting a publish as done because the site reads `Live` | A live site stays `Live` while a publish is pending or failed; only the job confirms it                                                               |
+| Treating `create_site` as "the site is ready"             | It starts a background job; the site still needs pages, members, and a publish                                                                        |
+| Expecting `list_site_contents` to show drafts             | It returns only published content; drafts are `sf-cms`                                                                                                |
+| Looking for a site tool to change navigation or audiences | They are records: see Other Site Settings. Members and themes are Experience Workspaces and Experience Builder settings; say so                       |
+| Missing `Inactive` sites in `list_sites`                  | Only users with Manage Experiences see them                                                                                                           |
 
 ---
 

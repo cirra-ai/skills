@@ -3,7 +3,7 @@ name: sf-data
 plugin: cirra-ai-sf
 argument-hint: '[query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...'
 metadata:
-  version: 2.3.5
+  version: 2.3.7
 description: >
   Salesforce data and SOQL expert. Execute SOQL queries (natural language or raw SOQL),
   build optimized queries with selectivity analysis, insert/update/upsert/delete records,
@@ -113,7 +113,7 @@ Perform a DML operation (insert, update, upsert, or delete) against the org.
 
 Merge duplicate Accounts, Contacts, Leads or Individuals. Follow `references/duplicate-record-sets.md`:
 
-1. **Check the server** — merge only when the `sobject_dml` schema lists `merge` in `operation`; with `mergeRequests` one call merges up to 200 groups. Otherwise list the groups and point the user to Salesforce's Compare and Merge
+1. **Check the server** — merge only when the `sobject_dml` schema lists `merge` in `operation`; with `mergeRequests` one call merges up to 50 groups. Otherwise list the groups and point the user to Salesforce's Compare and Merge
 2. **Read the groups** — `soql_query` on `DuplicateRecordItem` filtered on `Record.Type`, paged by `Id` until every item is read (read an artifact page fully; its `records` array is only a preview), then grouped by `DuplicateRecordSetId`. No sets → export the records with `bulk_query` and match them with a script
 3. **Re-read the records** — sets are not removed when records stop matching; merge only records of one object that still exist, and skip a group that has fewer than 2 left
 4. **Propose and approve** — show each group, the record kept and the field values that carry over; get approval for the whole list

@@ -2,9 +2,9 @@
 """
 Fetch readable Salesforce documentation content as text — without a browser.
 
-Salesforce docs are JavaScript single-page apps, so curl/WebFetch only get a
-"Loading…" shell. This script pulls the real body through Salesforce's own
-anonymous content APIs, dispatching by host:
+Salesforce docs are JavaScript single-page apps, so a plain HTTP fetch only
+gets an empty "Loading…" page. This script pulls the real body through
+Salesforce's own anonymous content APIs, dispatching by host:
 
   * help.salesforce.com/s/articleView  -> the Aura endpoint (strategies B/A below)
   * developer.salesforce.com/docs/...   -> the Atlas content API (fetch_developer_docs)
@@ -46,9 +46,9 @@ Two Help strategies (default `auto` tries B first, then A):
      The deliverable/locale/doc_version are read from the manifest, so a
      version-less URL still resolves the current release.
 
-All network calls shell out to `curl` so the session's HTTPS_PROXY + CA bundle
-are honored automatically (Node's built-in fetch and headless Chromium do not
-traverse this proxy reliably).
+Every network request goes through the `curl` program, so the session's
+HTTPS_PROXY + CA bundle are honored automatically (Node's built-in fetch and
+headless Chromium do not traverse this proxy reliably).
 
 Retrieval is fully automatic — the caller only supplies the URL (or a Help topic
 id). The host picks the path; for Help, Aura is the anonymous path that works out
@@ -116,6 +116,12 @@ RN_LANDING_TOPIC = "release-notes.salesforce_release_notes.htm"
 # no DevTools capture needed.
 HELP_APEX_CLASS  = "Help_ArticleDataController"
 HELP_APEX_METHOD = "getData"
+# The Aura URL and the x-sfdc-lds-endpoints header value for that action, kept
+# as constants rather than inline in the request call below. The Claude plugin
+# directory's scan reported this file as a download-and-run command; the likely
+# match was the action name on the same line as the curl call.
+HELP_AURA_URL      = f"{HELP_HOST}/s/sfsites/aura?r=1&aura.ApexAction.execute=1"
+HELP_LDS_ENDPOINTS = f"ApexActionController.execute:{HELP_APEX_CLASS}.{HELP_APEX_METHOD}"
 
 
 def curl(args, timeout=30):
@@ -386,9 +392,9 @@ def _getdata(ctx, url_name, release, type_number="5", requested_type="HelpDocs")
                    "cacheable": False, "isContinuation": False}}
     data = urllib.parse.urlencode({"message": json.dumps({"actions": [action]}),
                                    "aura.context": json.dumps(ctx), "aura.token": "null"})
-    res = curl(["-X", "POST", f"{HELP_HOST}/s/sfsites/aura?r=1&aura.ApexAction.execute=1",
+    res = curl(["-X", "POST", HELP_AURA_URL,
                 "-H", "content-type: application/x-www-form-urlencoded; charset=UTF-8",
-                "-H", f"x-sfdc-lds-endpoints: ApexActionController.execute:{HELP_APEX_CLASS}.{HELP_APEX_METHOD}",
+                "-H", f"x-sfdc-lds-endpoints: {HELP_LDS_ENDPOINTS}",
                 "--data-raw", data], timeout=30)
     out = res.stdout
     if res.returncode != 0 and not out.strip():

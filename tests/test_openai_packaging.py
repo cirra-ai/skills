@@ -353,3 +353,16 @@ def test_validate_openai_dist_passes(openai_dist: Path):
         [sys.executable, str(REPO_ROOT / "scripts" / "validate_openai_dist.py")],
         cwd=REPO_ROOT,
     )
+
+
+def test_every_flow_schema_file_is_excluded_however_many_parts():
+    # pull_schema.py writes as many part files as the schema needs, so the
+    # sf-flow exclusion has to cover part numbers that don't exist yet.
+    packager = load_script("scripts/package_openai.py")
+    config = packager.load_config()
+    excludes = config["exclude_always"] + config["exclude_by_skill"]["sf-flow"]
+    names = ["flow-metadata-schema.json"] + [f"flow-metadata-schema-part{i}.json" for i in range(2, 21)]
+    for name in names:
+        assert packager.should_exclude(Path("references") / name, excludes), name
+    assert not packager.should_exclude(Path("references/flow-element-snippets.md"), excludes)
+    assert list((REPO_ROOT / "skills" / "sf-flow").glob("references/flow-metadata-schema*.json"))

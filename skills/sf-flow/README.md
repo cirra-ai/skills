@@ -190,18 +190,19 @@ and only validates Flow payloads; non-Flow types pass through silently. It is
 **not registered** by the skill itself — register it in your host's
 `hooks.json` if you want validator output surfaced before each Flow deployment.
 
-The hook is **advisory**: every outcome returns `permissionDecision: allow`
-and emits an `additionalContext` message. Nothing is blocked at the protocol
-level — the agent is expected to read the message and choose to stop before
-calling the deployment tool. If you need hard blocking, fork the hook to
-return `deny`/`ask` when CRITICAL/HIGH issues are present.
+The hook is **advisory**: it emits an `additionalContext` message and never
+approves, denies or changes the call, so Claude Code's normal permission flow
+still decides whether the call runs. Nothing is blocked at the protocol level —
+the agent is expected to read the message and choose to stop before calling
+the deployment tool. If you need hard blocking, fork the hook to return
+`deny`/`ask` when CRITICAL/HIGH issues are present.
 
-| Result                                                   | Action                                                     |
-| -------------------------------------------------------- | ---------------------------------------------------------- |
-| Critical/High issues (DML in loops, missing fault paths) | Allows the call; emits a 🚨 critical-issue context message |
-| Score < 80% (< 88/110)                                   | Allows the call; emits a ⚠️ advisory context message       |
-| Pass                                                     | Allows the call; emits a ✅ score-summary context message  |
-| Non-Flow type (ApexClass, CustomObject, etc.)            | Passes through silently (no context emitted)               |
+| Result                                                   | Context the hook adds               |
+| -------------------------------------------------------- | ----------------------------------- |
+| Critical/High issues (DML in loops, missing fault paths) | A 🚨 critical-issue context message |
+| Score < 80% (< 88/110)                                   | A ⚠️ advisory context message       |
+| Pass                                                     | A ✅ score-summary context message  |
+| Non-Flow type (ApexClass, CustomObject, etc.)            | None: the hook prints nothing       |
 
 #### Hook 2: `post-tool-validate.py` — post-write (advisory, not wired by default)
 

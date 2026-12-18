@@ -39,22 +39,34 @@ server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
     value (``"<targetConfigs>...</targetConfigs>"``) are part of that value.
 13. A quoted literal outside a parameter's ``enum`` (placeholders such as
     ``"[operation]"`` are skipped).
+14. An operation named in prose that the server does not offer: an inline code span
+    that holds just an operation name (`` `get_space_channels` ``) or
+    ``operation="..."``. Right after a tool's inline-code name, in the same sentence
+    or table cell, it must be an operation of that tool:
+    `` `cms_content` `get_space_channels` ``,
+    `` `cms_content` with operation `list_spaces` ``,
+    `` `cms_content` (`get_space`, `update_space`) ``. Anywhere else it must be an
+    operation of some tool. A name counts only when some loaded catalog has it as a
+    value of a tool's ``operation`` enum, so ordinary inline code (`` `spaceId` ``,
+    `` `Status` ``) is never read as one.
 
 A client prefix (``mcp__cirra-ai__soql_query(...)``) does not hide a call from any check.
 
 CI checks pull requests against ``develop``; the publish workflows check against
-``prod``. The other server's catalog is loaded too, to recognize the tools only it
-has. If a catalog cannot be fetched the run fails (exit 2), unless ``--offline-ok`` is
-given: then a missing other catalog is a warning, and a missing target catalog leaves
-only the static checks. ``--catalog-dir``
-caches the catalogs (or supplies fixture copies): ``<dir>/<server>.json`` is used when
-present and written after a fetch.
+``prod``. The other server's catalog is loaded too, to recognize the tools and
+operations only it has. If a catalog cannot be fetched the run fails (exit 2), unless
+``--offline-ok`` is given: then a missing other catalog is a warning, and a missing
+target catalog leaves only the static checks. ``--catalog-dir`` caches the catalogs
+(or supplies fixture copies): ``<dir>/<server>.json`` is used when present and written
+after a fetch.
 
 In Markdown only fenced code blocks and inline code spans are scanned, since prose
-never carries a literal call. Apex and SOQL templates (``*.apex``, ``*.soql``) carry
-their example calls in comments, so the whole file is scanned. Put ``<!-- mcp-signatures: allow -->`` on the line
-above a call (or above the opening fence, for the first call in a block) to opt
-out, e.g. for an example that shows the *wrong* call on purpose.
+never carries a literal call. The text between two inline spans is read only to tell
+whether an operation follows the tool it belongs to (rule 14). Apex and SOQL templates
+(``*.apex``, ``*.soql``) carry their example calls in comments, so the whole file is
+scanned. Put ``<!-- mcp-signatures: allow -->`` on the line above a call or a prose
+mention (or above the opening fence, for the first call in a block) to opt out, e.g.
+for an example that shows the *wrong* call on purpose.
 
 A copy of a ``shared/references/`` file inside a skill (``skills/<name>/references/``)
 is skipped: ``scripts/sync-plugin-skills.sh`` generates it, so the ``shared/`` original
@@ -107,6 +119,33 @@ FENCE_RE = re.compile(r"^(```|~~~)")
 # An optional client prefix (``mcp__cirra-ai__soql_query``) is part of the call.
 CALL_RE = re.compile(r"(?:\bmcp__[\w-]+?__|\b)(soql_query|tooling_api_query|sobject_dml|bulk_dml|tooling_api_dml)\s*\(")
 KWARG_RE = re.compile(r"\s*(\w+)\s*=(?!=)")
+INLINE_SPAN_RE = re.compile(r"`([^`\n]+)`")
+
+# Rule 14: operations named in prose.
+# The parameter whose enum lists a tool's operations.
+OPERATION_PARAM = "operation"
+# ``operation="add"`` (or ``operation='add'``, ``operation=add``) in a span names an operation.
+OPERATION_SPAN_RE = re.compile(r"""operation\s*=\s*(["']?)(\w+)\1""")
+# The text between a tool's span and the operation span right after it, with whitespace
+# collapsed to one space. Anything else (a period, a table cell's `|`, other words)
+# leaves the operation unattached, so it is checked against every tool instead.
+TOOL_OP_GAP_RE = re.compile(
+    r"""[*_]*\ ?                              # emphasis closing the tool, a space
+    (?:                                       #   `cms_content` `get`
+      | \(\ ?(?:operations?\ )?               #   `cms_content` (`get`   (operation `get`
+      | (?:with\ )?(?:the\ )?operations?\     #   `cms_content` operation `get`   with operation
+      | with\ (?:the\ )?                      #   `cms_content` with `get`
+      | ,\ operations?\                        #   `cms_content`, operation `get`
+    )
+    [*_]*                                     # emphasis opening the operation
+    """,
+    re.X,
+)
+# The text between two operations of one list after a tool: `get`, `update`; `get` /
+# `update`; `get` or `update`; `get`, and `update`.
+OP_LIST_GAP_RE = re.compile(r"[*_]* ?(?:,|/|,? or|,? and) ?[*_]*")
+# A blank line ends a paragraph, so nothing is attached across one.
+BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
 
 
 class Finding:
@@ -144,6 +183,26 @@ def _code_regions_typed(text: str) -> list[tuple[int, str, bool]]:
     if in_fence and buf:
         regions.append((fence_start, "\n".join(buf), False))
     return regions
+
+
+def _prose_spans(text: str) -> list[tuple[int, int, int, str]]:
+    """Return (line_number, start, end, code_text) for every inline code span.
+
+    ``start`` and ``end`` are offsets in ``text`` of the opening and past the closing
+    backtick, so the prose between two spans is ``text[a_end:b_start]``. Spans inside
+    fenced blocks are left out, as in ``_code_regions_typed``.
+    """
+    spans: list[tuple[int, int, int, str]] = []
+    offset = 0
+    in_fence = False
+    for i, line in enumerate(text.split("\n"), start=1):
+        if FENCE_RE.match(line.strip()):
+            in_fence = not in_fence
+        elif not in_fence:
+            for m in INLINE_SPAN_RE.finditer(line):
+                spans.append((i, offset + m.start(), offset + m.end(), m.group(1)))
+        offset += len(line) + 1
+    return spans
 
 
 def _code_regions(text: str) -> list[tuple[int, str]]:
@@ -285,13 +344,44 @@ def _tool_name(m: re.Match) -> str:
     return m.group("cirra") or m.group("known")
 
 
-class Catalog:
-    """One server's tools, plus every tool name known on any server."""
+def operations(tools: dict[str, dict]) -> dict[str, frozenset[str]]:
+    """Return ``{tool: its operation enum}`` for the tools in ``tools`` that have one."""
+    found: dict[str, frozenset[str]] = {}
+    for name, schema in tools.items():
+        props = schema.get("properties")
+        prop = props.get(OPERATION_PARAM) if isinstance(props, dict) else None
+        enum = prop.get("enum") if isinstance(prop, dict) else None
+        values = frozenset(v for v in enum if isinstance(v, str)) if isinstance(enum, list) else frozenset()
+        if values:
+            found[name] = values
+    return found
 
-    def __init__(self, server: str, tools: dict[str, dict], other_names: set[str] | frozenset[str] = frozenset()):
+
+class Catalog:
+    """One server's tools, plus every tool name and operation known on any server.
+
+    ``other_ops`` maps a tool to the operations the other servers give it, so an
+    operation only another server has is recognized as one (rule 14).
+    """
+
+    def __init__(
+        self,
+        server: str,
+        tools: dict[str, dict],
+        other_names: set[str] | frozenset[str] = frozenset(),
+        other_ops: dict[str, set[str] | frozenset[str]] | None = None,
+    ):
         self.server = server
         self.tools = tools
         self.known = set(tools) | set(other_names) | LOCAL_TOOLS | RETIRED_TOOLS
+        # The operations of each tool on this server, and their union.
+        self.ops = operations(tools)
+        self.server_ops: frozenset[str] = frozenset().union(*self.ops.values())
+        # The operations of each tool on any server, and their union.
+        self.any_ops: dict[str, frozenset[str]] = dict(self.ops)
+        for tool, values in (other_ops or {}).items():
+            self.any_ops[tool] = self.any_ops.get(tool, frozenset()) | frozenset(values)
+        self.known_ops: frozenset[str] = frozenset().union(*self.any_ops.values())
         names = "|".join(sorted((re.escape(n) for n in self.known), key=len, reverse=True))
         # A name behind a Cirra AI client prefix (``mcp__cirra-ai__``, ``mcp__Cirra_AI__``)
         # is a Cirra tool whatever it is, so a misspelled one is caught too. A bare name, or
@@ -359,27 +449,32 @@ def load_catalog(server: str, cache_dir: Path | None = None) -> dict[str, dict]:
 def build_catalog(
     server: str, cache_dir: Path | None = None, require_all: bool = True
 ) -> tuple[Catalog, list[str]]:
-    """Load ``server``'s catalog and the other servers' tool names.
+    """Load ``server``'s catalog and the other servers' tool names and operations.
 
-    The other servers are only used to recognize their tool names as tool calls, so a
-    develop-only tool is still caught when checking against prod. Without them such a
-    call would pass unseen, so an unreachable one raises ``CatalogError`` too, unless
-    ``require_all`` is false: then it becomes a warning. Returns the catalog and those
-    warnings.
+    The other servers are only used to recognize their tool names as tool calls, and
+    their operations as operations, so a develop-only tool or operation is still caught
+    when checking against prod. Without them such a call would pass unseen, so an
+    unreachable one raises ``CatalogError`` too, unless ``require_all`` is false: then
+    it becomes a warning. Returns the catalog and those warnings.
     """
     tools = load_catalog(server, cache_dir)
     other: set[str] = set()
+    other_ops: dict[str, set[str]] = {}
     warnings: list[str] = []
     for name in CATALOG_URLS:
         if name == server:
             continue
         try:
-            other |= set(load_catalog(name, cache_dir))
+            other_tools = load_catalog(name, cache_dir)
         except CatalogError as exc:
             if require_all:
-                raise CatalogError(f"{exc} (needed to recognize {name}-only tools)") from exc
-            warnings.append(f"warning: {exc} (only {server}'s tool names are recognized)")
-    return Catalog(server, tools, other), warnings
+                raise CatalogError(f"{exc} (needed to recognize {name}-only tools and operations)") from exc
+            warnings.append(f"warning: {exc} (only {server}'s tool and operation names are recognized)")
+            continue
+        other |= set(other_tools)
+        for tool, values in operations(other_tools).items():
+            other_ops.setdefault(tool, set()).update(values)
+    return Catalog(server, tools, other, other_ops), warnings
 
 
 def _is_placeholder(value: str) -> bool:
@@ -477,6 +572,8 @@ def check_file(path: Path, catalog: Catalog | None = None) -> list[Finding]:
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
     findings: list[Finding] = []
+    if catalog is not None and path.suffix == ".md":
+        findings.extend(_check_operation_mentions(path, text, lines, catalog))
     regions = _code_regions_typed(text) if path.suffix == ".md" else [(1, text, False)]
     for region_start, code, inline in regions:
         static_calls = list(CALL_RE.finditer(code))
@@ -587,6 +684,65 @@ def _check_catalog_region(
         static = m.end() - 1 in static_parens
         handled = _static_handled(tool, _top_level_args(args)) if static else set()
         findings.extend(_check_catalog(path, line_no, tool, args, catalog, handled, inline))
+    return findings
+
+
+def _gap_joins(gap: str, pattern: re.Pattern) -> bool:
+    """True when the prose ``gap`` between two inline spans fits ``pattern``."""
+    if BLANK_LINE_RE.search(gap):
+        return False
+    return pattern.fullmatch(re.sub(r"\s+", " ", gap)) is not None
+
+
+def _operation_in(span: str) -> str:
+    """The operation an inline span would name: its text, or the value of ``operation=``."""
+    code = span.strip()
+    m = OPERATION_SPAN_RE.fullmatch(code)
+    return m.group(2) if m else code
+
+
+def _check_operation_mentions(
+    path: Path, text: str, lines: list[str], catalog: Catalog
+) -> list[Finding]:
+    """Rule 14: operations named in prose, checked against the server's catalog.
+
+    An operation span right after a tool span (see ``TOOL_OP_GAP_RE``), or after another
+    operation in that tool's list (``OP_LIST_GAP_RE``), is checked against that tool's
+    ``operation`` enum. Any other operation span is checked against every tool's. A span
+    that is neither a tool nor a known operation ends the list.
+    """
+    server = catalog.server
+    findings: list[Finding] = []
+    tool: str | None = None  # the tool whose operations the next span may name
+    after_tool = False  # the previous span was the tool itself, not one of its operations
+    prev_end: int | None = None
+    for line_no, start, end, code in _prose_spans(text):
+        gap = text[prev_end:start] if prev_end is not None else None
+        prev_end = end
+        mention = catalog.mention_re.fullmatch(code.strip())
+        if mention:
+            tool, after_tool = _tool_name(mention), True
+            continue
+        op = _operation_in(code)
+        if op not in catalog.known_ops:
+            tool = None
+            continue
+        owner = None
+        joins = TOOL_OP_GAP_RE if after_tool else OP_LIST_GAP_RE
+        if tool is not None and gap is not None and _gap_joins(gap, joins):
+            owner, after_tool = tool, False
+        else:
+            tool = None
+        if _allowed(lines, line_no):
+            continue
+        if owner is not None and owner in catalog.any_ops:
+            # A tool the server lacks is reported by rule 10; its operations add nothing.
+            if catalog.has(owner) and op not in catalog.ops.get(owner, ()):
+                message = f"[{server}] {owner}: no `{op}` operation on the {server} server"
+                findings.append(Finding(path, line_no, message))
+        elif op not in catalog.server_ops:
+            message = f"[{server}] {op}: not an operation of any tool on the {server} server"
+            findings.append(Finding(path, line_no, message))
     return findings
 
 

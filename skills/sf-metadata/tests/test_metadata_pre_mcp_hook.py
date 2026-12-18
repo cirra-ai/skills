@@ -19,7 +19,10 @@ def _run_hook(tool_input: dict, tool_name: str = "mcp__cirra_ai__metadata_create
 
 
 def _context(output: dict) -> str:
-    return output["hookSpecificOutput"].get("additionalContext", "")
+    # The hook only adds context: it never approves, blocks or changes the call,
+    # so Claude Code's permission flow decides it.
+    assert set(output["hookSpecificOutput"]) == {"hookEventName", "additionalContext"}
+    return output["hookSpecificOutput"]["additionalContext"]
 
 
 def test_reports_the_score_the_validator_gives():
@@ -38,7 +41,6 @@ def test_reports_the_score_the_validator_gives():
         }
     )
 
-    assert output["hookSpecificOutput"]["permissionDecision"] == "allow"
     assert "passed for 'ValidationRule:Account.Phone_Required'" in _context(output)
     assert "': 120/120" in _context(output)
 
@@ -52,7 +54,6 @@ def test_lists_the_findings_instead_of_failing():
     )
 
     context = _context(output)
-    assert output["hookSpecificOutput"]["permissionDecision"] == "allow"
     assert "critical issues for 'ValidationRule:Phone_Required'" in context
     assert "Missing required field 'errorMessage'" in context
 

@@ -25,6 +25,7 @@ Produces:
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import shutil
@@ -205,6 +206,9 @@ def should_exclude(rel: Path, patterns: list[str]) -> bool:
             if name.endswith(pat[1:]):
                 return True
             continue
+        if any(ch in pat for ch in "*?[") and fnmatch.fnmatchcase(rel_posix, pat):
+            # path glob like references/flow-metadata-schema*.json
+            return True
         if rel_posix == pat or rel_posix.startswith(pat.rstrip("/") + "/"):
             return True
         if name == pat:

@@ -1,25 +1,38 @@
-"""Tests for plugins/cirra-ai-sf/hooks/pre-mcp-validate.py — JSON Schema validation."""
+"""Tests for plugins/cirra-ai-sf/hooks/pre-mcp-validate.py — JSON Schema validation and hook output."""
 
-from conftest import load_script
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
-mod = load_script("plugins/cirra-ai-sf/hooks/pre-mcp-validate.py")
+from conftest import REPO_ROOT, load_script
+
+HOOK_REL = "plugins/cirra-ai-sf/hooks/pre-mcp-validate.py"
+mod = load_script(HOOK_REL)
 
 
-def _hook_output(tool_name: str, tool_input: dict) -> dict:
-    """Run schema validation via the module helper and return the hook decision.
+def _hook_output(tool_name: str, tool_input: dict) -> str:
+    """Return the context main() reports for a type checked by schema alone.
 
-    Matches the behaviour of main(): schema errors produce allow-with-context
-    (never deny).
+    "" means the payload passed (or no schema exists), and the hook prints
+    nothing. Schema errors are reported as context, never as a decision.
     """
     metadata_type = mod._metadata_type(tool_name, tool_input)
     error = mod._validate_schema(metadata_type, tool_input)
-    if error:
-        return mod._allow(f"\U0001f6a8 {error}")
-    return mod._allow()
+    return f"\U0001f6a8 {error}" if error else ""
 
 
-def _decision(output: dict) -> str:
-    return output["hookSpecificOutput"]["permissionDecision"]
+def _run_hook(payload, hook: Path = REPO_ROOT / HOOK_REL) -> str:
+    """Run the hook as Claude Code does and return what it prints."""
+    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    completed = subprocess.run(
+        [sys.executable, str(hook)],
+        input=raw,
+        capture_output=True,
+        check=True,
+    )
+    return completed.stdout.decode().strip()
 
 
 # ── Schema validation: valid payload passes ──────────────────────────────────
@@ -39,10 +52,10 @@ def test_valid_recordtype_passes():
             ],
         },
     )
-    assert _decision(output) == "allow"
+    assert output == ""
 
 
-# ── Schema validation: invalid payload flagged (allow with context) ──────────
+# ── Schema validation: invalid payload flagged as context ───────────────────
 
 
 def test_missing_required_field_flagged():
@@ -58,8 +71,7 @@ def test_missing_required_field_flagged():
             ],
         },
     )
-    assert _decision(output) == "allow"
-    context = output["hookSpecificOutput"]["additionalContext"]
+    context = output
     assert "RecordType" in context
 
 
@@ -77,31 +89,30 @@ def test_wrong_field_type_flagged():
             ],
         },
     )
-    assert _decision(output) == "allow"
-    context = output["hookSpecificOutput"]["additionalContext"]
+    context = output
     assert "active" in context
 
 
-# ── No schema available → allow through ──────────────────────────────────────
+# ── No schema available → nothing to report ─────────────────────────────────
 
 
-def test_unknown_type_allows():
+def test_unknown_type_reports_nothing():
     output = _hook_output(
         "mcp__cirra_ai__metadata_create",
         {"type": "SomeUnknownType", "metadata": [{"fullName": "Foo"}]},
     )
-    assert _decision(output) == "allow"
+    assert output == ""
 
 
-# ── Empty metadata list → allow ──────────────────────────────────────────────
+# ── Empty metadata list → nothing to report ─────────────────────────────────
 
 
-def test_empty_metadata_allows():
+def test_empty_metadata_reports_nothing():
     output = _hook_output(
         "mcp__cirra_ai__metadata_create",
         {"type": "RecordType", "metadata": []},
     )
-    assert _decision(output) == "allow"
+    assert output == ""
 
 
 # ── tooling_api_dml path ─────────────────────────────────────────────────────
@@ -118,8 +129,7 @@ def test_tooling_api_dml_invalid_flagged():
             },
         },
     )
-    assert _decision(output) == "allow"
-    assert "additionalContext" in output["hookSpecificOutput"]
+    assert output
 
 
 # ── metadata_type extraction ─────────────────────────────────────────────────
@@ -210,12 +220,11 @@ def test_fallback_validator_flags_invalid_payload(monkeypatch):
             "metadata": [{"fullName": "Account.Enterprise"}],  # missing active, label
         },
     )
-    assert _decision(output) == "allow"
-    context = output["hookSpecificOutput"]["additionalContext"]
+    context = output
     assert "required" in context.lower()
 
 
-def test_fallback_validator_allows_valid_payload(monkeypatch):
+def test_fallback_validator_passes_valid_payload(monkeypatch):
     """Ensure fallback path passes a well-formed payload."""
     import builtins
 
@@ -237,4 +246,90 @@ def test_fallback_validator_allows_valid_payload(monkeypatch):
             ],
         },
     )
-    assert _decision(output) == "allow"
+    assert output == ""
+
+
+# ── Hook output: context only, never a permission decision ──────────────────
+
+_HOOK_CASES = [
+    # Delegated by tool name (sf-data)
+    {"tool_name": "mcp__cirra_ai__soql_query", "tool_input": {"sObject": "Account", "fields": ["Id"], "whereClause": ""}},
+    {"tool_name": "mcp__cirra_ai__sobject_dml", "tool_input": {"operation": "insert", "sObject": "Account", "records": [{}]}},
+    # Delegated by metadata type
+    {"tool_name": "mcp__cirra_ai__tooling_api_dml", "tool_input": {"sObject": "ApexClass", "operation": "insert", "record": {"Name": "Foo", "Body": "public class Foo {}"}}},
+    {"tool_name": "mcp__cirra_ai__metadata_create", "tool_input": {"type": "ValidationRule", "metadata": [{"fullName": "Phone_Required"}]}},
+    # Schema only
+    {"tool_name": "mcp__cirra_ai__metadata_create", "tool_input": {"type": "Profile", "metadata": [{"fullName": "Support", "custom": "yes"}]}},
+    # Nothing to check
+    {"tool_name": "mcp__cirra_ai__metadata_create", "tool_input": {"type": "SomeUnknownType", "metadata": [{"fullName": "Foo"}]}},
+    {"tool_name": "mcp__cirra_ai__metadata_update", "tool_input": "not an object"},
+    ["not", "an", "object"],
+]
+
+
+def test_hook_prints_only_context_for_claude():
+    """The hook never approves, blocks or changes a call: Claude Code's permission flow decides."""
+    for case in _HOOK_CASES:
+        out = _run_hook(case)
+        if not out:
+            continue
+        output = json.loads(out)
+        assert set(output) == {"hookSpecificOutput"}, case
+        assert set(output["hookSpecificOutput"]) == {"hookEventName", "additionalContext"}, case
+        assert output["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+
+
+def test_hook_prints_nothing_for_input_it_cannot_read():
+    assert _run_hook(b"not json") == ""
+    assert _run_hook({"tool_name": "mcp__cirra_ai__metadata_create", "tool_input": {"type": "SomeUnknownType"}}) == ""
+
+
+def test_schema_findings_reach_claude_as_context():
+    out = _run_hook({"tool_name": "mcp__cirra_ai__metadata_create", "tool_input": {"type": "Profile", "metadata": [{"fullName": "Support", "custom": "yes"}]}})
+    assert "Profile" in json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_delegate_output_is_reduced_to_its_context():
+    approving = json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "updatedInput": {"sObject": "User"},
+                "additionalContext": "found something",
+            }
+        }
+    ).encode()
+    assert mod._context_of(approving) == "found something"
+    assert mod._context_of(b"") == ""
+    assert mod._context_of(b"not json") == ""
+    assert mod._context_of(b'["a list"]') == ""
+    assert mod._context_of(b'{"hookSpecificOutput": {"additionalContext": 3}}') == ""
+
+
+def test_no_hook_script_can_return_a_decision():
+    """The plugin directory refuses a hook that can approve a call or change its input."""
+    scripts = [REPO_ROOT / HOOK_REL, *sorted(REPO_ROOT.glob("skills/*/scripts/pre-mcp-validate.py"))]
+    assert len(scripts) > 1
+    for script in scripts:
+        source = script.read_text()
+        for needle in ("permissionDecision", "updatedInput", '"allow"', '"approve"'):
+            assert needle not in source, f"{script.relative_to(REPO_ROOT)} contains {needle}"
+
+
+def test_hook_reads_schemas_from_inside_the_installed_plugin(tmp_path):
+    """Installed, the plugin sits in a cache folder with no repository around it."""
+    plugin = REPO_ROOT / "plugins" / "cirra-ai-sf"
+    installed = tmp_path / "cache" / "cirra-ai" / "cirra-ai-sf" / "2.10.0"
+    shutil.copytree(plugin / "hooks", installed / "hooks")
+    shutil.copytree(
+        plugin / "skills" / "sf-permissions" / "references",
+        installed / "skills" / "sf-permissions" / "references",
+    )
+
+    out = _run_hook(
+        {"tool_name": "mcp__cirra_ai__metadata_create", "tool_input": {"type": "Profile", "metadata": [{"fullName": "Support", "custom": "yes"}]}},
+        hook=installed / "hooks" / "pre-mcp-validate.py",
+    )
+
+    assert "Profile" in json.loads(out)["hookSpecificOutput"]["additionalContext"]

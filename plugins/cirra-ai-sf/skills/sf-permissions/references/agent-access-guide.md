@@ -47,7 +47,7 @@ When an Agentforce Employee Agent is deployed but not visible to users:
 
 ### Step 1: Verify Agent Status
 
-Setup > Agentforce Agents — the agent must show Status: Active. (`link_build` can produce the Setup link.)
+The agent must have an active version: `soql_query` on `BotVersion` (`Id`, `VersionNumber`, `Status`) where `BotDefinition.DeveloperName` is the agent's API name shows which version, if any, is `Active`. When none is, `agent_version_write` `activate` with that version's `botVersionId` switches it on, after the user approves. Setup > Agentforce Agents shows the same status (`link_build` can produce the Setup link).
 
 ### Step 2: Find which permission sets grant agent access
 
