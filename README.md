@@ -64,7 +64,7 @@ claude plugin install cirra-ai-sf@cirra-ai
 
 **Claude Cowork / Claude Chat:** Ask your AI to "Install the skills from the `cirra-ai/skills` GitHub repo" (Claude marketplace / plugin format under `plugins/cirra-ai-sf`).
 
-**ChatGPT Work / OpenAI Codex:** Do **not** install the raw GitHub tree. Download the OpenAI plugin zip (`cirra-ai-sf-openai.zip`) from [skills.cirra.ai](https://skills.cirra.ai/) — it is the default ChatGPT/Codex package (slimmed `.codex-plugin`).
+**ChatGPT Work / OpenAI Codex:** Install the [Cirra AI plugin](https://chatgpt.com/plugins/plugin_asdk_app_69b49f00fa588191a42cea6cce1d4519) from the ChatGPT plugin directory, which ChatGPT and Codex share. It includes the Cirra AI MCP connection and these skills. For a personal install instead, download the OpenAI plugin zip (`cirra-ai-sf-openai.zip`) from [skills.cirra.ai](https://skills.cirra.ai/) (slimmed `.codex-plugin`); install one or the other, not both. Do **not** install the raw GitHub tree.
 
 **Agent Plugins clients** (Beta — non-OpenAI clients such as Cursor or VS Code that implement [Agent Plugins 1.0](https://agent-plugins.org/)): download `cirra-ai-sf-agent-plugins.zip` (root `plugin.json` + `mcp.json` + `skills/`). Cirra's reserved extension namespace is `ai.cirra`. Claude, OpenAI, and Agent Plugins artifacts are published separately — see [AGENT-3](https://cirra-ai.atlassian.net/browse/AGENT-3).
 

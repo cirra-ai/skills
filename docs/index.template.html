@@ -498,7 +498,7 @@
       <!-- ── OpenAI / ChatGPT Package ── -->
       <h2>
         ChatGPT &amp; Codex Package
-        <span class="badge badge-green">Recommended for ChatGPT Work and Codex</span>
+        <span class="badge badge-green">Personal install for ChatGPT Work and Codex</span>
       </h2>
       <p style="color: var(--muted); font-size: 0.875rem; margin-bottom: 1.25rem">
         Slimmed plugin built for
@@ -507,8 +507,9 @@
         >
         (<code>.codex-plugin</code>). Frontmatter is restricted to
         <code>name</code> + <code>description</code>, development files are excluded, and each skill
-        ships a single SVG icon. This is the default install for ChatGPT Work and Codex — not the
-        Agent Plugins zip below.
+        ships a single SVG icon. Use it, not the Agent Plugins zip below, for a personal install in
+        ChatGPT Work or Codex. You can also install Cirra AI, with these skills, from the ChatGPT
+        plugin directory: see <a href="#chatgpt">ChatGPT Work</a> below.
       </p>
       <div class="card featured">
         <div class="card-body">
@@ -628,9 +629,35 @@
       <div class="install-box">
         <h3 id="chatgpt">ChatGPT Work</h3>
         <p>
-          ChatGPT Work supports plugins that bundle skills and MCP connectors. Use the
-          <strong>ChatGPT &amp; Codex Package</strong> above (not the Claude plugin zip, and not a
-          raw clone of this repository).
+          The <strong>Cirra AI</strong> plugin in the ChatGPT plugin directory includes the Cirra AI
+          MCP connection and the admin skills from this page. ChatGPT and Codex share one plugin
+          directory (see OpenAI's
+          <a href="https://learn.chatgpt.com/docs/plugins" target="_blank">Plugins</a> guide).
+        </p>
+        <ol>
+          <li>
+            Open the
+            <a
+              href="https://chatgpt.com/plugins/plugin_asdk_app_69b49f00fa588191a42cea6cce1d4519"
+              target="_blank"
+              >Cirra AI plugin</a
+            >
+            in the ChatGPT plugin directory, or open the <strong>Plugins</strong> tab in ChatGPT and
+            search for Cirra AI.
+          </li>
+          <li>
+            Select the plus button to install it, and connect your Cirra AI account when prompted.
+          </li>
+          <li>
+            Start a <strong>new</strong> chat and describe the Salesforce task you want done, or
+            type <code>@</code> to pick the plugin or one of its skills.
+          </li>
+        </ol>
+        <p>
+          The directory has the version Cirra AI last submitted to OpenAI. The
+          <strong>ChatGPT &amp; Codex Package</strong> above is rebuilt with every release. To
+          install it as a personal plugin instead (not the Claude plugin zip, and not a raw clone of
+          this repository):
         </p>
         <ol>
           <li>
@@ -651,14 +678,23 @@
             <code>$sf-…</code>, or describe the Salesforce task you want done.
           </li>
         </ol>
-        <p>
-          Cirra AI is also available as an MCP app in the ChatGPT App Directory. That connector
-          provides Salesforce tools; this OpenAI plugin package adds the admin skills on top.
-        </p>
+        <p>Install one or the other, not both: they carry the same skills.</p>
       </div>
 
       <div class="install-box">
         <h3 id="openai-codex">OpenAI Codex</h3>
+        <p>
+          In the ChatGPT desktop app, Codex uses the same plugin directory as ChatGPT: open
+          <strong>Plugins</strong> and install the
+          <a
+            href="https://chatgpt.com/plugins/plugin_asdk_app_69b49f00fa588191a42cea6cce1d4519"
+            target="_blank"
+            >Cirra AI plugin</a
+          >
+          as described under <a href="#chatgpt">ChatGPT Work</a>. In Codex CLI, enter
+          <code>/plugins</code> to open the plugin browser. To install the zip from this page
+          instead:
+        </p>
         <ol>
           <li>
             Install <a href="https://openai.com/codex/" target="_blank">OpenAI Codex</a> (CLI or
