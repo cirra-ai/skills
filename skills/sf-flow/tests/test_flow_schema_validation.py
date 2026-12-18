@@ -17,6 +17,8 @@ import os
 import re
 import tempfile
 
+import jsonschema
+import pytest
 from conftest import load_script
 
 mod = load_script("skills/sf-flow/scripts/validate_flow_schema.py")
@@ -84,6 +86,27 @@ class TestSchemaFiles:
         # Every $ref in the merged schema resolves.
         refs = re.findall(r'"\$ref": "#/\$defs/([^"]+)"', json.dumps(schema))
         assert refs and set(refs) <= expected
+
+    def test_a_standard_validator_reads_the_files_without_merging(self):
+        # Each part has its own $id and a $ref into another file names it, so
+        # a plain JSON Schema validator resolves them once all are loaded.
+        referencing = pytest.importorskip("referencing")
+        main = self._main()
+        docs = [main]
+        for part_name in main["x-defs-parts"]:
+            with open(os.path.join(self.REFERENCES_DIR, part_name), encoding="utf-8") as f:
+                docs.append(json.load(f))
+        resources = [referencing.Resource.from_contents(doc) for doc in docs]
+        registry = referencing.Registry().with_resources((r.id(), r) for r in resources)
+        for doc, resource in zip(docs, resources, strict=True):
+            resolver = registry.resolver(base_uri=resource.id())
+            for ref in re.findall(r'"\$ref": "([^"]+)"', json.dumps(doc)):
+                resolver.lookup(ref)
+        validator = jsonschema.Draft202012Validator(main, registry=registry)
+        flow = {"label": "Test", "status": "Draft", "start": {"locationX": 50, "locationY": 0}}
+        assert list(validator.iter_errors(flow)) == list(
+            jsonschema.Draft202012Validator(mod._load_schema()).iter_errors(flow)
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
