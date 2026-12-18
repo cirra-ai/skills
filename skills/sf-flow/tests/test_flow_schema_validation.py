@@ -12,7 +12,9 @@ checks best practices. Schema validation ensures the XML itself would be
 accepted by Salesforce's Metadata API.
 """
 
+import json
 import os
+import re
 import tempfile
 
 from conftest import load_script
@@ -46,6 +48,42 @@ def _validate_xml(xml: str) -> dict:
         return FlowSchemaValidator(tmp).validate()
     finally:
         os.unlink(tmp)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 0. SCHEMA FILES — split under the plugin directory's 256 KiB file limit
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestSchemaFiles:
+    """The schema ships as a main file plus the part files it lists."""
+
+    REFERENCES_DIR = os.path.join(SKILL_ROOT, "references")
+
+    def _main(self) -> dict:
+        with open(os.path.join(self.REFERENCES_DIR, "flow-metadata-schema.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_every_schema_file_is_under_256_kib(self):
+        names = [n for n in os.listdir(self.REFERENCES_DIR) if n.startswith("flow-metadata-schema")]
+        assert len(names) > 1
+        for name in names:
+            assert os.path.getsize(os.path.join(self.REFERENCES_DIR, name)) < 256 * 1024, name
+
+    def test_load_merges_every_part(self):
+        main = self._main()
+        expected = set(main["$defs"])
+        for part_name in main["x-defs-parts"]:
+            with open(os.path.join(self.REFERENCES_DIR, part_name), encoding="utf-8") as f:
+                part_defs = set(json.load(f)["$defs"])
+            assert not expected & part_defs, part_name
+            expected |= part_defs
+        schema = mod._load_schema()
+        assert "x-defs-parts" not in schema
+        assert set(schema["$defs"]) == expected
+        # Every $ref in the merged schema resolves.
+        refs = re.findall(r'"\$ref": "#/\$defs/([^"]+)"', json.dumps(schema))
+        assert refs and set(refs) <= expected
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
