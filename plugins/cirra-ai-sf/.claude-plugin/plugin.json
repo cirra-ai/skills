@@ -1,7 +1,7 @@
 {
   "name": "cirra-ai-sf",
   "displayName": "Cirra AI Salesforce Admin",
-  "version": "2.11.1",
+  "version": "2.11.2",
   "description": "Salesforce admin plugin for use with the Cirra AI MCP Server.",
   "author": {
     "name": "Cirra AI",
