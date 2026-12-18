@@ -200,6 +200,15 @@ fi
 custom_errors() {
   local dir="$1" mcp_output mcp_rc
   python3 "$REPO_ROOT/scripts/check_md_api_names.py" "$dir" 2>/dev/null
+  # The Claude plugin directory asks to "Keep every file that isn't an image or
+  # font under 256 KiB" (https://claude.com/docs/plugins/pre-submission-checklist.md);
+  # a bigger file failed the directory's policy review. tests/ doesn't ship.
+  find "$dir" -path "$dir/tests" -prune -o -type f -size +262143c \
+    ! -iname '*.png' ! -iname '*.jpg' ! -iname '*.jpeg' ! -iname '*.gif' \
+    ! -iname '*.webp' ! -iname '*.svg' ! -iname '*.woff' ! -iname '*.woff2' \
+    ! -iname '*.ttf' ! -iname '*.otf' -print | while IFS= read -r big; do
+    echo "${big#"$dir"/} is 256 KiB or larger; the plugin directory needs every file that isn't an image or font under 256 KiB (split it, as scripts/pull_schema.py does)"
+  done
   # Judge the MCP checker by exit status: 1 means findings (printed on stdout);
   # anything else is a crash or a missing catalog, which must not pass silently.
   mcp_output=$(python3 "$REPO_ROOT/scripts/check_mcp_signatures.py" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} "$dir" 2>&1)

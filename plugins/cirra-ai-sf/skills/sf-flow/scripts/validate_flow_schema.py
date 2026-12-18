@@ -4,7 +4,8 @@ Flow XML Schema Validator
 =========================
 
 Converts Salesforce Flow XML to a JSON representation and validates it
-against the JSON Schema in references/flow-metadata-schema.json.
+against the JSON Schema in references/flow-metadata-schema.json (plus the
+part files it lists in x-defs-parts).
 
 This catches syntactic issues that the anti-pattern validator (validate_flow.py)
 does not cover:
@@ -119,9 +120,19 @@ def _get_object_ref(schema: dict, parent_def: str, field_name: str) -> str | Non
 
 
 def _load_schema() -> dict:
-    """Load the JSON schema."""
+    """Load the JSON schema.
+
+    The schema is split across files so each stays under the Claude plugin
+    directory's per-file size limit: the main file lists the others in
+    ``x-defs-parts``, and their ``$defs`` are merged into it here.
+    """
     with open(_SCHEMA_PATH, encoding="utf-8") as f:
-        return json.load(f)
+        schema = json.load(f)
+    for part_name in schema.pop("x-defs-parts", []):
+        part_path = os.path.join(_REFERENCES_DIR, os.path.basename(part_name))
+        with open(part_path, encoding="utf-8") as f:
+            schema.setdefault("$defs", {}).update(json.load(f).get("$defs", {}))
+    return schema
 
 
 def _strip_ns(tag: str) -> str:
