@@ -18,17 +18,16 @@ silent defaults. Use the **mandatory access-strategy prompt** in
 **concrete** permission set(s) / profile(s) for object + FLS access (Layer 1)
 alongside the other layers. Collect the specific names before creating anything:
 
-```
-AskUserQuestion:
-  question: "Who should have object + field access to [ObjectName__c]? Name the exact PERMISSION SET(S) and/or PROFILE(S) — no guesswork. (Permission sets recommended; profile edits cost credits.)"
-  header: "Access — Layer 1"
-  options:
-    - label: "New permission set [ObjectName]_Access"
-      description: "Create a new permission set with object CRUD + FLS; you confirm its name and who it's assigned to."
-    - label: "Add to existing permission set(s)"
-      description: "You name the existing permission set(s) to extend with this object/field access."
-    - label: "Grant via named profile(s)"
-      description: "You name the exact profile(s); I warn about per-profile credit cost before proceeding."
+```text
+Who should have object + field access to [ObjectName__c]? Name the exact PERMISSION SET(S)
+and/or PROFILE(S) — no guesswork. (Permission sets recommended; profile edits cost credits.)
+
+1. New permission set [ObjectName]_Access — create a new permission set with object CRUD + FLS;
+   you confirm its name and who it's assigned to.
+2. Add to existing permission set(s) — you name the existing permission set(s) to extend with
+   this object/field access.
+3. Grant via named profile(s) — you name the exact profile(s); I warn about per-profile credit
+   cost before proceeding.
 ```
 
 ## Generation Rules

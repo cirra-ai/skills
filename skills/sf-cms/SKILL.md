@@ -2,7 +2,7 @@
 name: sf-cms
 plugin: cirra-ai-sf
 metadata:
-  version: 1.2.0
+  version: 1.2.1
 argument-hint: '[create|update|publish|search|index|delivery|channel] {content|space|channel} ...'
 description: >
   Salesforce CMS content expert. Use whenever the user wants to create, update, clone, publish,
@@ -61,8 +61,8 @@ nowhere — all of which look like success until someone checks the site.
 | DAM providers, folder sharing, legacy CMS authoring                              | Outside the Tools                 |
 | _(unclear)_                                                                      | Ask the user                      |
 
-When the workspace, content type, or target channel is ambiguous, **you MUST use
-`AskUserQuestion`** before acting. Do not guess which workspace or channel the user means.
+When the workspace, content type, or target channel is ambiguous, **you MUST ask
+the user in the conversation** before acting. Do not guess which workspace or channel the user means.
 
 ## CRITICAL: Always call `cirra_ai_init()` FIRST
 
@@ -191,7 +191,7 @@ wrong:
 2. **Confirm exactly what will go live, and where it will land.** `publish` takes no channel — it
    makes content live on every channel the workspace is connected to. Run `cms_content`
    `get_space_channels` and name those channels; if there are none, say the publish will not make
-   anything visible anywhere. Use `AskUserQuestion` if the content itself is ambiguous.
+   anything visible anywhere. Ask the user if the content itself is ambiguous.
 3. **State the blast radius**: publishing makes content visible to everyone with access to those
    channels and sites. Get explicit approval. End your turn.
 4. **`publish`** with `contentIds` or `variantIds` in the `body`. For **`unpublish`**, the body

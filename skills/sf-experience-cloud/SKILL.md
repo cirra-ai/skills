@@ -31,7 +31,7 @@ name is not an ID, and neither is its URL path prefix.
 
 1. **Look the site up** with `experience_site_read` operation `list_sites`, and match it by name or
    URL path prefix.
-2. **If more than one site matches** (or none does), you MUST use `AskUserQuestion` with the
+2. **If more than one site matches** (or none does), you MUST ask the user, listing the
    candidates' names, URL prefixes, and statuses. Do not pick one.
 3. **Template names are exact strings too.** `create_site` takes a `templateName` exactly as
    `list_templates` returns it. Do not type a template name from memory.
@@ -52,7 +52,7 @@ A guessed ID either fails or, worse, acts on a different site.
 | author, edit, or publish CMS content; CMS search indexing                     | Hand off to `sf-cms` |
 | _(unclear)_                                                                   | Ask the user         |
 
-When the site, template, or intent is ambiguous, **you MUST use `AskUserQuestion`** before acting.
+When the site, template, or intent is ambiguous, **you MUST ask the user in the conversation** before acting.
 
 ## CRITICAL: Check the tools, then call `cirra_ai_init()` FIRST
 
@@ -180,7 +180,7 @@ one: report it as not confirmed.
 ### Create a Site
 
 1. **`cirra_ai_init`**.
-2. **`list_templates`** and confirm the template with the user. Use `AskUserQuestion` if more than
+2. **`list_templates`** and confirm the template with the user. Ask which one if more than
    one fits.
 3. **`list_sites`** to check that no site already has the name or URL path prefix. If the org
    already has a site **without** a URL path prefix, Salesforce requires a `urlPathPrefix` for the

@@ -12,9 +12,13 @@ checks best practices. Schema validation ensures the XML itself would be
 accepted by Salesforce's Metadata API.
 """
 
+import json
 import os
+import re
 import tempfile
 
+import jsonschema
+import pytest
 from conftest import load_script
 
 mod = load_script("skills/sf-flow/scripts/validate_flow_schema.py")
@@ -46,6 +50,63 @@ def _validate_xml(xml: str) -> dict:
         return FlowSchemaValidator(tmp).validate()
     finally:
         os.unlink(tmp)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 0. SCHEMA FILES — split under the plugin directory's 256 KiB file limit
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestSchemaFiles:
+    """The schema ships as a main file plus the part files it lists."""
+
+    REFERENCES_DIR = os.path.join(SKILL_ROOT, "references")
+
+    def _main(self) -> dict:
+        with open(os.path.join(self.REFERENCES_DIR, "flow-metadata-schema.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_every_schema_file_is_under_256_kib(self):
+        names = [n for n in os.listdir(self.REFERENCES_DIR) if n.startswith("flow-metadata-schema")]
+        assert len(names) > 1
+        for name in names:
+            assert os.path.getsize(os.path.join(self.REFERENCES_DIR, name)) < 256 * 1024, name
+
+    def test_load_merges_every_part(self):
+        main = self._main()
+        expected = set(main["$defs"])
+        for part_name in main["x-defs-parts"]:
+            with open(os.path.join(self.REFERENCES_DIR, part_name), encoding="utf-8") as f:
+                part_defs = set(json.load(f)["$defs"])
+            assert not expected & part_defs, part_name
+            expected |= part_defs
+        schema = mod._load_schema()
+        assert "x-defs-parts" not in schema
+        assert set(schema["$defs"]) == expected
+        # Every $ref in the merged schema resolves.
+        refs = re.findall(r'"\$ref": "#/\$defs/([^"]+)"', json.dumps(schema))
+        assert refs and set(refs) <= expected
+
+    def test_a_standard_validator_reads_the_files_without_merging(self):
+        # Each part has its own $id and a $ref into another file names it, so
+        # a plain JSON Schema validator resolves them once all are loaded.
+        referencing = pytest.importorskip("referencing")
+        main = self._main()
+        docs = [main]
+        for part_name in main["x-defs-parts"]:
+            with open(os.path.join(self.REFERENCES_DIR, part_name), encoding="utf-8") as f:
+                docs.append(json.load(f))
+        resources = [referencing.Resource.from_contents(doc) for doc in docs]
+        registry = referencing.Registry().with_resources((r.id(), r) for r in resources)
+        for doc, resource in zip(docs, resources, strict=True):
+            resolver = registry.resolver(base_uri=resource.id())
+            for ref in re.findall(r'"\$ref": "([^"]+)"', json.dumps(doc)):
+                resolver.lookup(ref)
+        validator = jsonschema.Draft202012Validator(main, registry=registry)
+        flow = {"label": "Test", "status": "Draft", "start": {"locationX": 50, "locationY": 0}}
+        assert list(validator.iter_errors(flow)) == list(
+            jsonschema.Draft202012Validator(mod._load_schema()).iter_errors(flow)
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
