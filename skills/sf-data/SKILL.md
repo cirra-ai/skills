@@ -53,10 +53,18 @@ Parse `$ARGUMENTS` to determine which workflow to follow:
 | `describe`                                                    | Describe Object              |
 | _(no argument or unclear)_                                    | Ask the user (see below)     |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Query** — run a SOQL query\n2. **Build query** — build optimized query with selectivity analysis\n3. **Insert/update/upsert/delete** — modify data (up to 200 records)\n4. **Bulk** — load a CSV, mass update/delete, or export thousands of rows (Bulk API 2.0)\n5. **Merge duplicates** — merge the duplicate groups the org's duplicate rules found\n6. **Validate** — validate query or DML without executing\n7. **Describe** — show object structure")
+```text
+What would you like to do?
+
+1. **Query** — run a SOQL query
+2. **Build query** — build optimized query with selectivity analysis
+3. **Insert/update/upsert/delete** — modify data (up to 200 records)
+4. **Bulk** — load a CSV, mass update/delete, or export thousands of rows (Bulk API 2.0)
+5. **Merge duplicates** — merge the duplicate groups the org's duplicate rules found
+6. **Validate** — validate query or DML without executing
+7. **Describe** — show object structure
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.

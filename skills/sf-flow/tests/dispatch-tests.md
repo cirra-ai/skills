@@ -17,7 +17,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Tool params**: `sf_user: <default or prompted>`
 - **Should call**: `sobject_describe`, `metadata_list`, `metadata_create`, `tooling_api_query`
 - **Should NOT call**: `metadata_read`, `metadata_update`
-- **Should ask user**: yes (gather flow type, trigger object, trigger event, primary purpose, and special requirements via AskUserQuestion)
+- **Should ask user**: yes (gather flow type, trigger object, trigger event, primary purpose, and special requirements by asking the user)
 - **Menu options**: n/a
 - **Follow-up skills**: `sf-data`, `sf-metadata`
 

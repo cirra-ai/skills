@@ -3,7 +3,7 @@ name: sf-kugamon
 plugin: cirra-ai-sf
 argument-hint: '[quote|order|contract|renewal|subscription] {details} ...'
 metadata:
-  version: 2.0.3
+  version: 2.0.4
 description: >
   Kugamon CPQ quote and subscription management for Salesforce via Cirra AI MCP Server.
   Use when creating, verifying, or managing opportunities, quotes, orders, contracts,
@@ -38,10 +38,16 @@ Parse `$ARGUMENTS` to determine the operation:
 | `subscription`, asset, subscription lifecycle | Subscription Management  |
 | _(no argument or unclear)_                    | Ask the user (see below) |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do with Kugamon?\n\n1. **Quote** — create or manage a Kugamon quote\n2. **Order** — activate a quote and release an order\n3. **Contract** — create or manage contracts\n4. **Renewal** — manage renewal opportunities\n5. **Subscription** — manage assets and subscriptions")
+```text
+What would you like to do with Kugamon?
+
+1. **Quote** — create or manage a Kugamon quote
+2. **Order** — activate a quote and release an order
+3. **Contract** — create or manage contracts
+4. **Renewal** — manage renewal opportunities
+5. **Subscription** — manage assets and subscriptions
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.

@@ -3,7 +3,7 @@ name: sf-orders
 plugin: cirra-ai-sf
 argument-hint: '[order|return|case] {details} ...'
 metadata:
-  version: 2.0.4
+  version: 2.0.5
 description: >
   Salesforce Order Management for orders, returns, and cases via Cirra AI MCP Server.
   Use when asked about order status, return orders, return labels, support cases from
@@ -26,10 +26,14 @@ Parse `$ARGUMENTS` to determine the operation:
 | `case`, support case, case from return    | Case Management          |
 | _(no argument or unclear)_                | Ask the user (see below) |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Order** — query order status and details\n2. **Return** — create a return order or send a return label\n3. **Case** — create or update a support case")
+```text
+What would you like to do?
+
+1. **Order** — query order status and details
+2. **Return** — create a return order or send a return label
+3. **Case** — create or update a support case
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.

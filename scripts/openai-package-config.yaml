@@ -21,13 +21,19 @@ exclude_always:
   - .ruff_cache
   - "*.pyc"
   - .DS_Store
+  # Logo files: packaging injects shared/assets/icon-small.png into every skill.
+  # icon.svg is a placeholder, not the Cirra AI logo.
   - icon-large.png
   - icon-small.png
+  - icon.svg
 
 # Extra excludes for skills that previously failed ChatGPT ingest.
 exclude_by_skill:
   sf-flow:
-    - references/flow-metadata-schema.json
+    # The schema and all the part files it lists in x-defs-parts
+    # (scripts/pull_schema.py splits it to keep each file under 256 KiB, into
+    # as many parts as it needs).
+    - references/flow-metadata-schema*.json
     - assets/autolaunched-flow-template.xml
     - assets/bypass-check-decision.xml
     - assets/platform-event-flow-template.xml

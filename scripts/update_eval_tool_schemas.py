@@ -27,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EVALS_DIR = REPO_ROOT / "plugins" / "cirra-ai-sf" / "evals"
+EVALS_DIR = REPO_ROOT / "evals" / "cirra-ai-sf"
 SERVER_NAME = "cirra-ai"  # the server's name in plugins/cirra-ai-sf/.mcp.json
 CATALOG_URLS = {
     "develop": "https://api-dev.cirra.ai/v1/mcp/tools",
