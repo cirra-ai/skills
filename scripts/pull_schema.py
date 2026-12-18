@@ -26,7 +26,10 @@ Usage:
 Output:
     skills/<skill-dir>/references/<type>-metadata-schema.json  (overwrites existing)
     A schema over MAX_SCHEMA_FILE_BYTES is split: the main file lists its part
-    files (<type>-metadata-schema-part2.json, ...) in "x-defs-parts".
+    files (<type>-metadata-schema-part2.json, ...) in "x-defs-parts". Each part
+    has its own "$id", and a "$ref" to a definition in another file names that
+    file, so a standard JSON Schema validator resolves every reference once all
+    the files are loaded into it.
 
 When an existing schema file is found, any hand-curated "description" fields on
 properties are preserved in the newly generated output.
@@ -39,6 +42,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import urljoin, urlparse
 
 SCRIPT_DIR = Path(__file__).parent
 SKILLS_DIR = SCRIPT_DIR.parent / "skills"  # skills/ root containing all skill dirs
@@ -52,6 +56,9 @@ XSD_NS = "http://www.w3.org/2001/XMLSchema"
 # margin under 256 KiB leaves room for growth between pulls.
 MAX_SCHEMA_FILE_BYTES = 200 * 1024
 PARTS_KEY = "x-defs-parts"
+
+# A reference to a definition in the same document, e.g. "#/$defs/FlowStart".
+_LOCAL_DEF_REF = re.compile(r"^#/\$defs/([^/]+)")
 
 # Metadata types and their XSD type prefixes. The key is the CLI-friendly
 # name; the value is (type_prefix, root_type_name, skill_dir, output_filename).
@@ -393,15 +400,50 @@ def merge_descriptions(new_schema, existing_path):
                 new_prop["description"] = old_prop["description"]
 
 
+def _map_refs(node, fn):
+    """Return a copy of node with every "$ref" string replaced by fn(ref)."""
+    if isinstance(node, dict):
+        return {k: fn(v) if k == "$ref" and isinstance(v, str) else _map_refs(v, fn) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_map_refs(v, fn) for v in node]
+    return node
+
+
+def _main_ref_name(schema, main_path):
+    """The name a part file's $ref uses for the main file.
+
+    References resolve against each file's $id, so with an $id this is the
+    last segment of it; without one it is the main file's own name.
+    """
+    schema_id = schema.get("$id")
+    if schema_id:
+        return Path(urlparse(schema_id).path).name
+    return Path(main_path).name
+
+
 def load_schema_file(path):
-    """Load a schema written by write_schema_files, merging its part files."""
+    """Load a schema written by write_schema_files, merging its part files.
+
+    A $ref into another file ("...-part3.json#/$defs/FlowStart") becomes a
+    local one ("#/$defs/FlowStart"), because every definition is local once
+    the parts are merged.
+    """
     path = Path(path)
     with open(path, encoding="utf-8") as f:
         schema = json.load(f)
-    for part_name in schema.pop(PARTS_KEY, []):
-        with open(path.parent / Path(part_name).name, encoding="utf-8") as f:
+    part_names = [Path(name).name for name in schema.pop(PARTS_KEY, [])]
+    if not part_names:
+        return schema
+    for part_name in part_names:
+        with open(path.parent / part_name, encoding="utf-8") as f:
             schema.setdefault("$defs", {}).update(json.load(f).get("$defs", {}))
-    return schema
+    file_names = {path.name, _main_ref_name(schema, path), *part_names}
+
+    def localize(ref):
+        file_name, hash_sign, fragment = ref.partition("#")
+        return f"#{fragment}" if hash_sign and file_name in file_names else ref
+
+    return _map_refs(schema, localize)
 
 
 def _part_paths(output_path):
@@ -413,8 +455,16 @@ def _dump(obj):
     return json.dumps(obj, indent=2) + "\n"
 
 
+def _size(obj):
+    return len(_dump(obj).encode("utf-8"))
+
+
 def write_schema_files(schema, output_path, max_bytes=MAX_SCHEMA_FILE_BYTES):
     """Write a schema, split into part files when one file would exceed max_bytes.
+
+    Each part gets an "$id" next to the main file's, and every "$ref" to a
+    definition in another file names that file, so the files form a standard
+    multi-document JSON Schema. load_schema_file merges them back into one.
 
     Returns the paths written. Part files left over from an earlier, larger
     schema are removed.
@@ -423,18 +473,24 @@ def write_schema_files(schema, output_path, max_bytes=MAX_SCHEMA_FILE_BYTES):
     defs = schema.get("$defs", {})
     files = {}
 
-    if len(_dump(schema).encode("utf-8")) <= max_bytes or not defs:
+    if _size(schema) <= max_bytes or not defs:
         files[output_path] = schema
     else:
         # Group $defs greedily, in their original order, into chunks that fit.
         # The main file also carries the header keys and the parts list, so it
-        # gets a smaller budget.
+        # gets a smaller budget; when even the first definition doesn't fit
+        # there, the main file keeps no definitions. A $ref that ends up
+        # pointing into another file grows by that file's name, so each one is
+        # counted at the longest name a file could have.
+        main_name = _main_ref_name(schema, output_path)
+        ref_growth = max(len(main_name), len(f"{output_path.stem}-part99.json"))
         header = {k: v for k, v in schema.items() if k != "$defs"}
         chunks, current, size = [], {}, 0
-        budget = max_bytes - len(_dump(header).encode("utf-8")) - 1024
+        budget = max_bytes - _size(header) - 1024
         for name, definition in defs.items():
-            def_size = len(_dump({"$defs": {name: definition}}).encode("utf-8"))
-            if current and size + def_size > budget:
+            def_size = _size({"$defs": {name: definition}})
+            def_size += json.dumps(definition).count('"$ref"') * ref_growth
+            if size + def_size > budget and (current or not chunks):
                 chunks.append(current)
                 current, size, budget = {}, 0, max_bytes - 1024
             current[name] = definition
@@ -442,6 +498,18 @@ def write_schema_files(schema, output_path, max_bytes=MAX_SCHEMA_FILE_BYTES):
         chunks.append(current)
 
         part_names = [f"{output_path.stem}-part{i}.json" for i in range(2, len(chunks) + 1)]
+        ref_names = [main_name, *part_names]
+        home = {name: ref_names[i] for i, chunk in enumerate(chunks) for name in chunk}
+
+        def refs_from(index):
+            def point(ref):
+                match = _LOCAL_DEF_REF.match(ref)
+                if not match or home.get(match.group(1), ref_names[index]) == ref_names[index]:
+                    return ref
+                return home[match.group(1)] + ref
+
+            return point
+
         main = {}
         for key, value in schema.items():
             if key == "$defs":
@@ -449,16 +517,21 @@ def write_schema_files(schema, output_path, max_bytes=MAX_SCHEMA_FILE_BYTES):
                 main["$defs"] = chunks[0]
             else:
                 main[key] = value
-        files[output_path] = main
+        files[output_path] = _map_refs(main, refs_from(0))
         for i, (part_name, chunk) in enumerate(zip(part_names, chunks[1:], strict=True), start=2):
-            files[output_path.parent / part_name] = {
-                "$comment": (
-                    f"Part {i} of {output_path.name}: more of its $defs, split off so "
-                    f"each file stays under {max_bytes // 1024} KiB. Load the schema "
-                    f"through {output_path.name}, which lists its parts in {PARTS_KEY}."
-                ),
-                "$defs": chunk,
-            }
+            part = {}
+            if "$schema" in schema:
+                part["$schema"] = schema["$schema"]
+            if schema.get("$id"):
+                part["$id"] = urljoin(schema["$id"], part_name)
+            part["$comment"] = (
+                f"Part {i} of {output_path.name}: more of its $defs, split off so each "
+                f"file stays under {max_bytes // 1024} KiB. {output_path.name} lists its "
+                f"parts in {PARTS_KEY}; a $ref to a definition in another file names "
+                f"that file."
+            )
+            part["$defs"] = _map_refs(chunk, refs_from(i - 1))
+            files[output_path.parent / part_name] = part
 
     for path, content in files.items():
         text = _dump(content)
