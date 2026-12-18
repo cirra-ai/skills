@@ -62,7 +62,7 @@ First, sign up for a free trial of the [Cirra AI MCP Server](https://cirra.ai/si
 claude plugin install cirra-ai-sf@cirra-ai
 ```
 
-**Claude Cowork / Claude Chat:** Ask your AI to "Install the skills from the `cirra-ai/skills` GitHub repo" (Claude marketplace / plugin format under `plugins/cirra-ai-sf`).
+**Claude (web, desktop and Cowork):** Add the Cirra AI Salesforce Admin plugin from Claude's plugin directory: open the [plugin on claude.ai](https://claude.ai/plugins/id/14dc68c1-ba8c-42d8-a471-e77adc855b6f%40anthropic-plugin-directory?via=directory), or search for **Cirra AI Salesforce Admin** under **Plugins** in the sidebar. Select **Add**, then click **Finish setup** to connect the Cirra AI MCP Server. The plugin adds all the skills too, so no separate skills install is needed.
 
 **ChatGPT / OpenAI Codex:** Install the Cirra AI plugin from the ChatGPT plugin directory, which ChatGPT and Codex share: open https://chatgpt.com/plugins/cirra-ai and click **Install plugin**. The plugin connects the Cirra AI MCP Server and adds all the skills in one step. Do **not** install the raw GitHub tree. Workspace admins who upload plugins themselves can download the same plugin as `cirra-ai-sf-openai.zip` from [skills.cirra.ai](https://skills.cirra.ai/).
 
