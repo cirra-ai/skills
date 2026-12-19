@@ -744,9 +744,10 @@
             release).
           </li>
           <li>
-            In ChatGPT, open <strong>Plugins</strong>, add the zip as a personal plugin, and connect
-            the Cirra AI MCP Server when prompted. In Codex, install it from the plugin browser or
-            ask Codex to install the downloaded zip.
+            In ChatGPT on the web, open <strong>Plugins</strong>, select
+            <strong>Add ZIP file</strong>, choose the zip, and connect the Cirra AI MCP Server when
+            prompted. In Codex, install it from the plugin browser or ask Codex to install the
+            downloaded zip.
           </li>
           <li>
             Start a <strong>new</strong> chat or session and invoke a skill with <code>@</code> /
@@ -771,8 +772,8 @@
           </li>
         </ol>
         <p>
-          Or install from a downloaded plugin zip: <code>/plugin install path/to/plugin.zip</code>.
-          See
+          To try a downloaded plugin zip for one session instead, start Claude Code with
+          <code>claude --plugin-dir path/to/plugin.zip</code>. See
           <a href="https://code.claude.com/docs/en/plugins/install" target="_blank"
             >Install and manage plugins</a
           >
@@ -787,6 +788,11 @@
           counts).
         </p>
         <ol>
+          <li>
+            Turn on agent plugins, which are off by default: run
+            <strong>Preferences: Open Settings</strong> from the Command Palette, search for
+            <code>chat.plugins.enabled</code> and select it.
+          </li>
           <li>
             Open
             <a href="vscode://chat-plugin/install?source=cirra-ai%2Fskills&amp;plugin=cirra-ai-sf"
