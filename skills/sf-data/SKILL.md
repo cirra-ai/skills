@@ -3,7 +3,7 @@ name: sf-data
 plugin: cirra-ai-sf
 argument-hint: '[query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...'
 metadata:
-  version: 2.3.7
+  version: 2.3.8
 description: >
   Salesforce data and SOQL expert. Execute SOQL queries (natural language or raw SOQL),
   build optimized queries with selectivity analysis, insert/update/upsert/delete records,
@@ -134,7 +134,7 @@ Load, mass-update, delete, or export more than 200 records with Bulk API 2.0 (`b
 
 1. **Describe** — `sobject_describe` to confirm field API names, required fields and picklist values (CSV headers must be API names)
 2. **Confirm** — state object, operation, record count (or "CSV upload") and get explicit approval; for `hardDelete` restate that rows bypass the Recycle Bin. For an update by filter, run the preview first (no `expectedCount`; it writes nothing) and put its count in the approval request together with the condition and the new values
-3. **Execute** — `bulk_dml` / `bulk_query`. An update by filter runs with `expectedCount` set to the approved count; if the count has changed it writes nothing, so preview and ask again. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting (`bulk_dml` also takes `abort=true` to cancel). A `bulk_query` reply with `nextLocator` has more rows: call again with the same `jobId` and `locator` set to it. Above 10,000 records an update by filter returns an update job (`buw_...`): call with it until the result no longer has `timedOut: true`
+3. **Execute** — `bulk_dml` / `bulk_query`. An update by filter runs with `expectedCount` set to the approved count; if the count has changed it writes nothing, so preview and ask again. The tool waits up to 90 s; if it returns a `jobId`, call again with `jobId` to keep waiting, or cancel it with `job_abort` (`kind` `bulk_dml` for `bulk_dml`, `bulk_query` for `bulk_query`). A `bulk_query` reply with `nextLocator` has more rows: call again with the same `jobId` and `locator` set to it. Above 10,000 records an update by filter returns an update job (`buw_...`): call with it until the result no longer has `timedOut: true`
 4. **Report** — job id, succeeded / failed / unprocessed counts, and the failed rows with their errors; for exports follow `references/mcp-pagination.md`
 5. **Verify** — an aggregate `soql_query` (`COUNT(Id)`) against the expected count
 
@@ -253,7 +253,7 @@ handled and whether local tooling is available for post-processing.
 | **Delete uses recordIds**   | Delete param differs from insert/update                             | Use `recordIds: ["id1", "id2"]` string array, not `records`                         |
 | **Update by condition**     | Listing IDs sends every one through the conversation                | Same values for every match → `bulk_dml` `whereClause` + `set`                      |
 | **Access errors stop work** | A grant made to finish a task changes access nobody asked to change | Report the missing access and ask; never grant it to get past an error              |
-| **Bulk jobs are async**     | `bulk_dml`/`bulk_query` wait 90 s then hand back a `jobId`          | Re-call with `jobId` to wait; `bulk_dml` takes `abort=true` to cancel               |
+| **Bulk jobs are async**     | `bulk_dml`/`bulk_query` wait 90 s then hand back a `jobId`          | Re-call with `jobId` to wait; `job_abort` to cancel                                 |
 | **CSV never needs the LLM** | `bulk_dml` with no `records` opens an upload job                    | Let the user upload the file from chat instead of pasting rows                      |
 
 ---
@@ -677,13 +677,12 @@ Parameters:
   - records: [...] (optional; omit records AND recordIds to open a job the user fills by CSV upload from chat)
   - recordIds: ["id1", ...] (delete/hardDelete; takes precedence over records)
   - externalIdField: "ExternalId__c" (required for upsert)
-  - jobId: "750..." (wait for / abort an existing job; other params ignored)
-  - abort: true (with jobId)
+  - jobId: "750..." (wait for an existing job; other params ignored)
   - sf_user: Connection identifier
 ```
 
 The tool waits up to **90 seconds**. If the job is still running it returns a `jobId`; call
-`bulk_dml(jobId="...")` to keep waiting or `bulk_dml(jobId="...", abort=true)` to cancel.
+`bulk_dml(jobId="...")` to keep waiting or `job_abort(kind="bulk_dml", jobId="...")` to cancel.
 `hardDelete` skips the Recycle Bin, needs the **Bulk API Hard Delete** permission, and always
 needs explicit approval.
 
@@ -713,7 +712,7 @@ Parameters:
   - whereClause: "CreatedDate = LAST_N_DAYS:365" (optional — omit to export every row)
   - limit / orderBy: (optional — both disable PK chunking; omit for real extracts)
   - queryAll: true (optional; include deleted and archived rows)
-  - jobId: pass back the id of a job still running after the 90 s wait
+  - jobId: pass back the id of a job still running after the 90 s wait (to cancel, `job_abort(kind="bulk_query", jobId="...")`)
   - locator: with jobId, the `nextLocator` of the previous reply (next part of the results)
   - sf_user: Connection identifier
 ```
@@ -831,8 +830,9 @@ Bulk API 2.0 job through the MCP server. Pick the smallest correct mechanism:
 Both bulk tools wait up to **90 s**. A still-running job comes back as a `jobId`:
 
 ```
-bulk_dml(jobId="7508b00000ABCDEAA4")              # wait again
-bulk_dml(jobId="7508b00000ABCDEAA4", abort=true)  # cancel
+bulk_dml(jobId="7508b00000ABCDEAA4")                       # wait again
+job_abort(kind="bulk_dml", jobId="7508b00000ABCDEAA4")     # cancel a bulk_dml job
+job_abort(kind="bulk_query", jobId="7508b00000ABCDEAA5")   # cancel a bulk_query job
 ```
 
 ### CSV upload pattern
@@ -976,7 +976,7 @@ Code Deployment Validated: [metadata_type]
 - **Cirra AI MCP Server** (required): All data operations use Cirra AI tools
   - Initialize with: `cirra_ai_init()`
   - If you need a non-default connection, pass `cirra_ai_team` and/or `sf_user`
-  - Tools: soql_query, sobject_dml, bulk_dml, bulk_query, sobject_describe, tooling_api_query, fetch_more
+  - Tools: soql_query, sobject_dml, bulk_dml, bulk_query, job_abort, sobject_describe, tooling_api_query, fetch_more
   - Signatures: `../../shared/references/cirra-mcp-tools.md`
 
 - **sf-metadata** (optional): Query object/field structure
