@@ -76,8 +76,9 @@ Reserved Cirra AI extension namespace for Agent Plugins packages.
 Cirra-specific metadata that is not part of the portable Agent Plugins core
 belongs under `ai.cirra/` and/or `plugin.json` → `extensions["ai.cirra"]`.
 
-This package is **Beta** for non-OpenAI Agent Plugins clients. ChatGPT Work
-and Codex should install `cirra-ai-sf-openai.zip` instead.
+This package is **Beta** for non-OpenAI Agent Plugins clients. ChatGPT and
+Codex should install the Cirra AI plugin from the plugin directory instead:
+https://chatgpt.com/plugins/cirra-ai
 EOF
 
 # OpenAI-specific UI metadata lives under a client extension directory copy as well
