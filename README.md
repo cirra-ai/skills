@@ -60,14 +60,18 @@ First, sign up for a free trial of the [Cirra AI MCP Server](https://cirra.ai/si
 **Claude Code (CLI):**
 
 ```
-claude plugin install cirra-ai-sf@cirra-ai
+claude plugin install cirra-ai-sf --marketplace cirra-ai/skills
 ```
 
-**Claude Cowork / Claude Chat:** Ask your AI to "Install the skills from the `cirra-ai/skills` GitHub repo" (Claude marketplace / plugin format under `plugins/cirra-ai-sf`).
+Then run `/mcp` in a session and sign in to the Cirra AI server.
 
-**ChatGPT Work / OpenAI Codex:** Do **not** install the raw GitHub tree. Download the OpenAI plugin zip (`cirra-ai-sf-openai.zip`) from [skills.cirra.ai](https://skills.cirra.ai/) — it is the default ChatGPT/Codex package (slimmed `.codex-plugin`).
+**Claude (web, desktop and Cowork):** Add the Cirra AI Salesforce Admin plugin from Claude's plugin directory: open the [plugin on claude.ai](https://claude.ai/plugins/id/14dc68c1-ba8c-42d8-a471-e77adc855b6f%40anthropic-plugin-directory?via=directory), or search for **Cirra AI Salesforce Admin** under **Plugins** in the sidebar. Select **Add**, then click **Finish setup** to connect the Cirra AI MCP Server. The plugin adds all the skills too, so no separate skills install is needed.
 
-**Agent Plugins clients** (Beta — non-OpenAI clients such as Cursor or VS Code that implement [Agent Plugins 1.0](https://agent-plugins.org/)): download `cirra-ai-sf-agent-plugins.zip` (root `plugin.json` + `mcp.json` + `skills/`). Cirra's reserved extension namespace is `ai.cirra`. Claude, OpenAI, and Agent Plugins artifacts are published separately — see [AGENT-3](https://cirra-ai.atlassian.net/browse/AGENT-3).
+**ChatGPT / OpenAI Codex:** Connect the Cirra AI plugin from the ChatGPT plugin directory, which ChatGPT and Codex share: open https://chatgpt.com/plugins/cirra-ai and click **Connect**. The plugin connects the Cirra AI MCP Server and adds all the skills in one step. For a personal install instead, download the same plugin as `cirra-ai-sf-openai.zip` from [skills.cirra.ai](https://skills.cirra.ai/) (slimmed `.codex-plugin`); install one or the other, not both. Do **not** install the raw GitHub tree.
+
+**VS Code and Grok Build (formerly Cursor):** Install the Cirra AI plugin from this repository's marketplace. In VS Code, turn on the `chat.plugins.enabled` setting (off by default), then run **Chat: Open Customizations**, select **Browse** and add the marketplace `cirra-ai/skills`. In Grok Build, open **Customize**, select **Add Marketplace**, then **Import from GitHub**, and enter `https://github.com/cirra-ai/skills`. Then install **cirra-ai-sf**.
+
+**Agent Plugins clients** (Beta — non-OpenAI clients such as Grok Build or VS Code that implement [Agent Plugins 1.0](https://agent-plugins.org/)): download `cirra-ai-sf-agent-plugins.zip` (root `plugin.json` + `mcp.json` + `skills/`). Cirra's reserved extension namespace is `ai.cirra`. Claude, OpenAI, and Agent Plugins artifacts are published separately — see [AGENT-3](https://cirra-ai.atlassian.net/browse/AGENT-3).
 
 **Other platforms:** Navigate to [skills.cirra.ai](https://skills.cirra.ai/) for a full install guide and downloadable packages.
 

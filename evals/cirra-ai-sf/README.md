@@ -167,12 +167,13 @@ same script on a GitHub runner. It starts only by hand: **Actions** →
 **Plugin evals** → **Run workflow**
 ([GitHub docs: manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)).
 
-| Input                 | Default          | Meaning                                                           |
-| --------------------- | ---------------- | ----------------------------------------------------------------- |
-| `case`                | empty: all cases | Runs only the cases matching this name glob, passed as `--case`   |
-| `runs`                | `3`              | Runs per case                                                     |
-| `max_cost_usd`        | `15`             | Starts no new run once the cost reaches this, as `--max-cost-usd` |
-| `claude_code_version` | `latest`         | The `@anthropic-ai/claude-code` npm version the runner installs   |
+| Input                 | Default                                    | Meaning                                                                        |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `case`                | empty: all cases                           | Runs only the cases matching this name glob, passed as `--case`                |
+| `runs`                | `3`                                        | Runs per case                                                                  |
+| `max_cost_usd`        | `15`                                       | Starts no new run once the cost reaches this, as `--max-cost-usd`              |
+| `judge_model`         | empty: Claude Code's background-task model | The model for `llm` graders and `type: agent` mocks, passed as `--judge-model` |
+| `claude_code_version` | `latest`                                   | The `@anthropic-ai/claude-code` npm version the runner installs                |
 
 It always passes `--trust-plugin --no-publish --ablation none`, so it runs no
 baseline and does not publish the report to claude.ai. With the defaults it
