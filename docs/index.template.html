@@ -771,8 +771,8 @@
           </li>
         </ol>
         <p>
-          Or install from a downloaded plugin zip: <code>/plugin install path/to/plugin.zip</code>.
-          See
+          To load a downloaded plugin zip for one session, start Claude Code with
+          <code>claude --plugin-dir path/to/plugin.zip</code>. See
           <a href="https://code.claude.com/docs/en/plugins/install" target="_blank"
             >Install and manage plugins</a
           >
@@ -784,9 +784,10 @@
         <h3 id="vscode">VS Code</h3>
         <p>
           VS Code installs agent plugins from GitHub marketplaces, with GitHub Copilot (Copilot Free
-          counts).
+          counts). Agent plugins are off until you turn them on.
         </p>
         <ol>
+          <li>Open Settings and turn on <code>chat.plugins.enabled</code>.</li>
           <li>
             Open
             <a href="vscode://chat-plugin/install?source=cirra-ai%2Fskills&amp;plugin=cirra-ai-sf"
