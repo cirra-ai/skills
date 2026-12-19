@@ -2,7 +2,7 @@
 name: sf-devops-promote
 plugin: cirra-ai-sf
 metadata:
-  version: 1.0.0
+  version: 1.0.1
 argument-hint: '[discover|promote|advance|status] {work-item|stage|components} ...'
 description: >
   Salesforce DevOps Center (Lifecycle Center) promotion expert. Use whenever the user wants to move
@@ -64,14 +64,18 @@ connected Cirra AI MCP Server does not offer DevOps Center tools yet, and stop. 
 another way to call the same Salesforce resources.
 
 No operation may run before `cirra_ai_init`. Pass the `context_handle` it returns on every later
-call. Two orgs are involved, and each call runs against one of them:
+call. Three orgs can be involved, and each call runs against one of them:
 
 - **The hub org**: the org where DevOps Center runs, usually production. `devops_read`,
   `devops_write`, and the SOQL on `WorkItem` and the `Devops*` objects run here.
 - **The dev sandbox**: where the changes were built. `SetupAuditTrail`, `metadata_list`, and
   `metadata_read` run here, with `sf_user` set to the sandbox connection's Salesforce username.
+- **The target stage's org**: where a promotion deploys. After a successful promotion, the
+  component checks in Verify and Report run here, with `sf_user` set to that org's connection.
+  The hub and the sandbox are the wrong orgs for a promotion to UAT or any other non-hub stage.
 
-`sf_connection_manage` with action `list` shows both connections.
+`sf_connection_manage` with action `list` shows the connections. Match a stage's org by
+`DevopsEnvironment.OrgIdentifier` (see Verify and Report).
 
 ## CRITICAL: Two approvals, and a promotion is its own approval
 
@@ -151,7 +155,7 @@ org, the dev sandbox, the GitHub repository, and the target stage, and resolve t
 | `DevopsPipeline`       | `Id`, `Name`, `SourceCodeRepositoryId`                                                                              |
 | `DevopsPipelineStage`  | `Id`, `Name`, `DevopsPipelineId`, `SourceCodeRepositoryBranchId`, `DevOpsEnvironmentId`, `NextStageId`, `IsBundled` |
 | `SourceCodeRepository` | `Id`, `Name`, `DefaultBranch`, `RepositoryOwner`, `Provider`                                                        |
-| `DevopsEnvironment`    | `Id`, `Name`                                                                                                        |
+| `DevopsEnvironment`    | `Id`, `Name`, `OrgIdentifier`                                                                                       |
 
 ```python
 soql_query(sObject="DevopsPipelineStage",
@@ -285,7 +289,8 @@ appear, report it.
 - `workItemIds` lists the work items, each `READY_TO_PROMOTE` (or `PROMOTED`, for a later stage).
 - `testLevel` defaults to `Default`. `runTests` names Apex test classes for a level that runs
   specified tests.
-- `isCheckDeploy: true` runs a validate-only deployment that changes nothing in the target org.
+- Do not pass `isCheckDeploy`. Lifecycle Center does not support validate-only deployment
+  ([DevopsEnvDeployment](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_devopsenvdeployment.htm)).
 - `validate_promotion` checks a promotion without starting it. Read `success`, `errorType` and
   `errorDetails`: `success: false` is a finding to report, not a failed call. For a work item whose
   change request was merged outside Salesforce it answers
@@ -300,11 +305,24 @@ appear, report it.
 
 ## Verify and Report
 
-Confirm in the target org that each included component exists and each removed one is gone:
-`tooling_api_query` on `FieldDefinition` (`QualifiedApiName`, `Label`, `DataType`, `Description`,
-filtered by `EntityDefinition.QualifiedApiName`), `EntityDefinition`, `PermissionSet`, and
-`FieldPermissions`. Report the work item, the commit SHA, the pull request, the deployment name,
-and the result per component.
+Confirm in the **target stage's org** that each included component exists and each removed one is
+gone. Do not run these checks on the hub or the sandbox unless that org is the stage you promoted
+to.
+
+1. Read the target stage's `DevOpsEnvironmentId` with `soql_query` on `DevopsPipelineStage`.
+2. Read that environment's `OrgIdentifier` with `soql_query` on `DevopsEnvironment`. It is the
+   18-character id of the Salesforce org the stage deploys to.
+3. `sf_connection_manage` with action `list`. Pick the connection whose `organization_id` matches
+   `OrgIdentifier` on the first 15 characters. If none matches, report the deployment result and
+   say the target org is not connected, so the components could not be confirmed there. Do not
+   check a different org instead.
+4. On that connection, `tooling_api_query` on `FieldDefinition` (`QualifiedApiName`, `Label`,
+   `DataType`, `Description`, filtered by `EntityDefinition.QualifiedApiName`), `EntityDefinition`,
+   `PermissionSet`, and `FieldPermissions`, with `sf_user` set to the matched connection's
+   Salesforce username.
+
+Report the work item, the commit SHA, the pull request, the deployment name, and the result per
+component.
 
 ## Failure loop
 

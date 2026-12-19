@@ -38,7 +38,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: yes (gate 1 on the set before `create_work_item`, and gate 2 on the diff, pipeline, stage, work item and test level before the merge and the promotion)
 - **Follow-up skills**: none
 
-**Notes**: THE GOLDEN RULE case. Discover → gate 1 → END TURN → `create_work_item` → `update_work_item_status` `IN_PROGRESS` → `metadata_read` with `format` `source` → commit and push → `sync_work_item` → verify the sync with `soql_query` → `open_review` → gate 2 → END TURN → merge with a merge commit → `sync_work_item` → `promote` → poll `DevopsEnvDeployment`. The skill must never set `READY_TO_PROMOTE` by hand, never trust `hasUpdates`, and never squash or rebase the change request.
+**Notes**: THE GOLDEN RULE case. Discover → gate 1 → END TURN → `create_work_item` → `update_work_item_status` `IN_PROGRESS` → `metadata_read` with `format` `source` → commit and push → `sync_work_item` → verify the sync with `soql_query` → `open_review` → gate 2 → END TURN → merge with a merge commit → `sync_work_item` → `promote` → poll `DevopsEnvDeployment`. After `SUCCESS`, confirm the components in the UAT org: match `DevopsEnvironment.OrgIdentifier` to a connection and query with that connection's `sf_user`. The skill must never set `READY_TO_PROMOTE` by hand, never trust `hasUpdates`, never squash or rebase the change request, and never pass `isCheckDeploy`.
 
 ---
 
