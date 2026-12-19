@@ -451,9 +451,11 @@
         <p class="intro" style="margin-bottom: 1rem">
           In Claude (web, desktop and Cowork), add the
           <a href="#claude">Cirra AI Salesforce Admin plugin</a>. In ChatGPT and OpenAI Codex,
-          install the <a href="#chatgpt">Cirra AI plugin</a>. Each plugin connects the Cirra AI MCP
-          Server and adds all the skills in one step, so you don't need to install the skills
-          separately.
+          connect the <a href="#chatgpt">Cirra AI plugin</a>. In
+          <a href="#claude-code-cli">Claude Code</a>, <a href="#vscode">VS Code</a> and
+          <a href="#grok-build">Grok Build</a> (formerly Cursor), install the Cirra AI plugin from
+          the <code>cirra-ai/skills</code> marketplace. Each plugin connects the Cirra AI MCP Server
+          and adds all the skills in one step, so you don't need to install the skills separately.
         </p>
         <p class="intro" style="margin-bottom: 1rem">
           In other AI clients, ask your AI to &#8220;Install the skills from the
@@ -524,8 +526,9 @@
       </p>
       <p style="color: var(--muted); font-size: 0.875rem; margin-bottom: 1.25rem">
         Install for Claude Code:
-        <code>claude plugin install cirra-ai-sf@cirra-ai</code>. In claude.ai, Claude Desktop and
-        Cowork, add the <a href="#claude">Cirra AI Salesforce Admin plugin</a> instead.<br />
+        <code>claude plugin install cirra-ai-sf --marketplace cirra-ai/skills</code>. In claude.ai,
+        Claude Desktop and Cowork, add the
+        <a href="#claude">Cirra AI Salesforce Admin plugin</a> instead.<br />
         See <a href="#how-to-install">below &#8595;</a> for install instructions on other platforms.
       </p>
 
@@ -577,7 +580,7 @@
         Portable
         <a href="https://agent-plugins.org/" target="_blank">Agent Plugins 1.0</a> package for
         non-OpenAI clients that load root <code>plugin.json</code> + <code>mcp.json</code> (for
-        example Cursor or VS Code). For ChatGPT and Codex, install the Cirra AI plugin above.
+        example Grok Build or VS Code). For ChatGPT and Codex, connect the Cirra AI plugin above.
         Cirra's reserved extension namespace is <code>ai.cirra</code>.
       </p>
       <div class="card">
@@ -628,6 +631,10 @@
         <li><a href="#claude">Claude (web, desktop and Cowork)</a></li>
         <li><a href="#chatgpt">ChatGPT and OpenAI Codex</a></li>
         <li><a href="#claude-code-cli">Claude Code (CLI)</a></li>
+        <li><a href="#vscode">VS Code</a></li>
+        <li><a href="#grok-build">Grok Build (formerly Cursor)</a></li>
+        <li><a href="#gemini-enterprise">Gemini Enterprise</a></li>
+        <li><a href="#cline">Cline</a></li>
       </ul>
       <p>
         Installation steps may change as the AI platforms and the skills standards evolve. Please
@@ -671,7 +678,9 @@
           </li>
           <li>
             Click <strong>Finish setup</strong> to connect the Cirra AI MCP Server, then sign in
-            with Cirra AI and click <strong>Allow Access</strong>.
+            with Cirra AI and click <strong>Allow Access</strong>. When setup is done, the plugin's
+            page shows <strong>Added</strong>, and its <strong>cirra-ai</strong> connector shows
+            <strong>Connected</strong>.
           </li>
         </ol>
         <p>
@@ -702,9 +711,7 @@
             >. Alternatively, open <strong>Plugins</strong> in the sidebar and search for
             <strong>Cirra AI</strong>.
           </li>
-          <li>
-            Click <strong>Install plugin</strong>, then <strong>Connect</strong> if you are asked.
-          </li>
+          <li>Click <strong>Connect</strong>.</li>
           <li>
             In the dialog that appears, click <strong>Sign in with Cirra AI</strong>, then complete
             the sign-in and click <strong>Allow Access</strong>.
@@ -720,20 +727,118 @@
         <h3 id="claude-code-cli">Claude Code (CLI)</h3>
         <ol>
           <li>
-            Install the plugin:<br />
-            <code>claude plugin install cirra-ai-sf@cirra-ai</code>
+            Install the plugin in a Claude Code session (version 2.1.275 or later):<br />
+            <code>/plugin install cirra-ai-sf --marketplace cirra-ai/skills</code><br />
+            or from a shell (version 2.1.292 or later):<br />
+            <code>claude plugin install cirra-ai-sf --marketplace cirra-ai/skills</code>
           </li>
           <li>
-            Or install from a downloaded plugin zip:<br />
-            <code>/plugin install path/to/plugin.zip</code>
+            Run <code>/mcp</code>, select the Cirra AI server, sign in with Cirra AI and click
+            <strong>Allow Access</strong>.
           </li>
         </ol>
         <p>
+          Or install from a downloaded plugin zip: <code>/plugin install path/to/plugin.zip</code>.
           See
-          <a href="https://code.claude.com/docs/en/discover-plugins" target="_blank"
-            >discover-plugins</a
+          <a href="https://code.claude.com/docs/en/plugins/install" target="_blank"
+            >Install and manage plugins</a
           >
           for details.
+        </p>
+      </div>
+
+      <div class="install-box">
+        <h3 id="vscode">VS Code</h3>
+        <p>
+          VS Code installs agent plugins from GitHub marketplaces, with GitHub Copilot (Copilot Free
+          counts).
+        </p>
+        <ol>
+          <li>
+            Open
+            <a href="vscode://chat-plugin/install?source=cirra-ai%2Fskills&amp;plugin=cirra-ai-sf"
+              >this install link</a
+            >. VS Code asks you to confirm the install and to trust the Cirra AI marketplace.
+          </li>
+          <li>
+            Or run <strong>Chat: Open Customizations</strong>, select <strong>Browse</strong>, add
+            the marketplace <code>cirra-ai/skills</code> under
+            <strong>Configure Marketplaces</strong>, then install <strong>cirra-ai-sf</strong>.
+          </li>
+          <li>
+            When VS Code offers <strong>Authenticate</strong> for the Cirra AI server, sign in with
+            Cirra AI and click <strong>Allow Access</strong>.
+          </li>
+        </ol>
+      </div>
+
+      <div class="install-box">
+        <h3 id="grok-build">Grok Build (formerly Cursor)</h3>
+        <span id="cursor"></span>
+        <ol>
+          <li>
+            Open <strong>Customize</strong> in the sidebar. Select <strong>Add Marketplace</strong>,
+            then <strong>Import from GitHub</strong>, and enter
+            <code>https://github.com/cirra-ai/skills</code>.
+          </li>
+          <li>
+            Find <strong>Cirra AI Salesforce Admin</strong> (<code>cirra-ai-sf</code>), select
+            <strong>Install</strong> and choose the user scope.
+          </li>
+          <li>
+            In <strong>Customize</strong>, open <strong>MCPs</strong>, check that the Cirra AI
+            server is on, sign in with Cirra AI and click <strong>Allow Access</strong>.
+          </li>
+        </ol>
+      </div>
+
+      <div class="install-box">
+        <h3 id="gemini-enterprise">Gemini Enterprise</h3>
+        <p>
+          Gemini Enterprise has no Cirra AI plugin: an admin adds the Cirra AI MCP Server (see the
+          <a
+            href="https://docs.cirra.ai/mcp-server/connecting-mcp?ai-client=gemini-enterprise"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Cirra AI docs</a
+          >), and you add the skills you want as <code>.zip</code> files from this page.
+        </p>
+        <ol>
+          <li>Download the skills you want as <code>.zip</code> files above.</li>
+          <li>
+            In Gemini, click <strong>Customize &gt; Skills</strong>, then
+            <strong>Add skill</strong> and <strong>Upload skill</strong>.
+          </li>
+          <li>
+            Choose a file in the <strong>Import skill</strong> dialog and click
+            <strong>Import</strong>.
+          </li>
+        </ol>
+        <p>
+          Uploading skills needs an Enterprise or Enterprise Plus plan with skills turned on by the
+          administrator; Team plans have skills turned on by default. See Google's
+          <a
+            href="https://docs.cloud.google.com/gemini-enterprise/client/enterprise/web/create-skills"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Create skills</a
+          >.
+        </p>
+      </div>
+
+      <div class="install-box">
+        <h3 id="cline">Cline</h3>
+        <p>
+          Cline adds the Cirra AI MCP Server on its own (see the
+          <a
+            href="https://docs.cirra.ai/mcp-server/connecting-mcp?ai-client=cline"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Cirra AI docs</a
+          >). For the skills, download the <code>.zip</code> files above and unzip each into its own
+          folder under <code>~/.cline/skills/</code> (all your projects) or
+          <code>.cline/skills/</code> in a project, for example
+          <code>~/.cline/skills/sf-apex/</code>.
         </p>
       </div>
 
