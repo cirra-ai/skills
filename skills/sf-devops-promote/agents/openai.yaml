@@ -1,0 +1,7 @@
+interface:
+  display_name: "Cirra AI Salesforce DevOps Promote"
+  short_description: "Promote sandbox metadata through a DevOps Center pipeline using Cirra AI"
+  icon_small: "./assets/icon-small.png"
+  icon_large: "./assets/icon-large.png"
+  brand_color: "#4068EB"
+  default_prompt: "Use $sf-devops-promote to find what changed in a sandbox, work a DevOps Center work item, and promote it to a pipeline stage."
