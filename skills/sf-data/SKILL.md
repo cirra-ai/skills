@@ -1,16 +1,17 @@
 ---
 name: sf-data
 plugin: cirra-ai-sf
-argument-hint: '[query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...'
+argument-hint: '[query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|chatter|validate|describe] {target} ...'
 metadata:
-  version: 2.3.7
+  version: 2.4.0
 description: >
   Salesforce data and SOQL expert. Execute SOQL queries (natural language or raw SOQL),
   build optimized queries with selectivity analysis, insert/update/upsert/delete records,
   merge the duplicate groups the org's duplicate rules and jobs found,
   run Bulk API 2.0 jobs for large loads, CSV uploads and exports (bulk_dml, bulk_query),
+  post Chatter posts and comments that @mention people (chatter_write),
   validate data operations, describe objects, and seed test data via Cirra AI MCP Server.
-  Usage: /sf-data [query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|validate|describe] {target} ...
+  Usage: /sf-data [query|build-query|insert|update|upsert|delete|merge|bulk|export|csv|chatter|validate|describe] {target} ...
 ---
 
 # Salesforce Data & SOQL Expert
@@ -49,6 +50,7 @@ Parse `$ARGUMENTS` to determine which workflow to follow:
 | `insert`, `update`, `upsert`, `delete` (200 records or fewer) | Insert/Update/Delete Records |
 | `bulk`, `export`, `csv`, `load`, or more than 200 records     | Bulk Operations              |
 | `merge`, `dedupe`, `duplicates`                               | Merge Duplicates             |
+| `chatter`, a post or comment that mentions someone            | Post to Chatter              |
 | `validate`                                                    | Validate Data Operation      |
 | `describe`                                                    | Describe Object              |
 | _(no argument or unclear)_                                    | Ask the user (see below)     |
@@ -63,8 +65,9 @@ What would you like to do?
 3. **Insert/update/upsert/delete** — modify data (up to 200 records)
 4. **Bulk** — load a CSV, mass update/delete, or export thousands of rows (Bulk API 2.0)
 5. **Merge duplicates** — merge the duplicate groups the org's duplicate rules found
-6. **Validate** — validate query or DML without executing
-7. **Describe** — show object structure
+6. **Chatter** — post or comment on a feed, with @mentions
+7. **Validate** — validate query or DML without executing
+8. **Describe** — show object structure
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
@@ -108,6 +111,18 @@ Perform a DML operation (insert, update, upsert, or delete) against the org.
 3. **Validate** — run pre-flight validation (see Pre-Flight Validation below)
 4. **Execute** — `sobject_dml` (max 200 records per call; delete takes `recordIds`). Ask for explicit approval first. More than 200 records → switch to the Bulk Operations workflow instead of looping batches. An update that sets the same new values on every record matching a condition, with more than 200 matches or an unknown number → Bulk Operations, update by filter (do not query the IDs)
 5. **Verify & cleanup** — query to confirm results, provide cleanup query for test data
+
+### Post to Chatter
+
+Post on a record's, user's or group's feed, or comment on a post, mentioning people so Salesforce notifies them. Use `chatter_write`, never `sobject_dml`: a `FeedItem` or `FeedComment` body that `sobject_dml` writes is plain text, so `@Name` in it mentions and notifies nobody.
+
+1. **Find each person** — `soql_query` on `User` (`Id`, `Name`, `IsActive`, filtered on the name and `IsActive = true`). When a name matches no active user, or more than one, ask the user who they meant; never post the name as text
+2. **Find the feed** — for a post, the ID of the record, user or group (`me` for the connected user's own feed); for a comment, the post's ID from `soql_query` on `FeedItem` filtered on `ParentId`
+3. **Approve** — show the exact text, the feed and the name of each person mentioned, and get explicit approval
+4. **Post** — `chatter_write` with operation `create_post` (`subjectId`, `message`) or `create_comment` (`feedElementId`, `message`). Write each person as `@[user ID]` and write the spaces around it yourself; Salesforce adds none. A post mentions at most 25 people
+5. **Report** — name the people mentioned from the `Mention` segments in the reply's `body.messageSegments`
+
+Posting in an Experience Cloud site is not covered: `chatter_write` posts only in the internal org.
 
 ### Merge Duplicates
 
