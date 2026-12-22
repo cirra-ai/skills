@@ -35,8 +35,8 @@ Components are registered only when the work item is **synced** with `devops_wri
 `sync_work_item`. Nothing else watches the repository.
 
 - Sync after every push to the work item branch, and again after its change request is merged.
-- Verify every sync with `soql_query`. The sync's `hasUpdates` flag can answer `false` on the call
-  that ingested the commit.
+- Verify every sync with `soql_query`. The sync's `result.hasUpdates` flag can answer `false` on the
+  call that ingested the commit.
 - Never set `WorkItem.Status` to `READY_TO_PROMOTE` or `PROMOTED` by hand. The tools refuse it, and
   a work item set ready by hand is promoted with nothing in it.
 
@@ -292,14 +292,16 @@ appear, report it.
 - Do not pass `isCheckDeploy`. Lifecycle Center does not support validate-only deployment
   ([DevopsEnvDeployment](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_devopsenvdeployment.htm)),
   so every `promote` deploys. To check a promotion without starting it, use `validate_promotion`.
-- `validate_promotion` checks a promotion without starting it. Read `success`, `errorType` and
-  `errorDetails`: `success: false` is a finding to report, not a failed call. For a work item whose
-  change request was merged outside Salesforce it answers
+- `validate_promotion` checks a promotion without starting it. Read `result.success`,
+  `result.errorType` and `result.errorDetails`: `result.success: false` is a finding to report, not
+  a failed call. The reply's own top-level `success` stays `true` whenever Salesforce answers. For
+  a work item whose change request was merged outside Salesforce it answers
   `CHANGE_REQUEST_VALIDATION: ALREADY_MERGED`. That is expected: skip `validate_promotion` for such
   a work item and call `promote` directly.
-- `promote` answers `{status: "SUBMITTED", requestId, promotedWorkitemIds}`: the deployment has
-  started, not finished. Poll the latest `DevopsEnvDeployment` (`Id`, `Name`, `Status`,
-  `DeploymentIdentifier`, `CreatedDate`, ordered by `CreatedDate DESC`) until `Status` is
+- `promote` answers with `result.status` `SUBMITTED`, `result.requestId` and
+  `result.promotedWorkitemIds`: the deployment has started, not finished. Poll the latest
+  `DevopsEnvDeployment` (`Id`, `Name`, `Status`, `DeploymentIdentifier`, `CreatedDate`, ordered
+  by `CreatedDate DESC`) until `Status` is
   `SUCCESS` or `ERROR`. On `ERROR`, read `DevopsActivityLog.RequestInfoErrorDetails`, which names
   the missing component.
 - Promotion to the last stage closes the work item.
@@ -426,7 +428,7 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 - Squash or rebase the change request.
 - Delete work item branches; DevOps Center archives them itself (`~WI-00000n`).
 - Use `metadata_read` JSON as file content.
-- Trust the sync's `hasUpdates` flag.
+- Trust the sync's `result.hasUpdates` flag.
 
 To change a work item's `Subject`, `Description` or `AssignedToId`, use `sobject_dml` update on
 `WorkItem`; it needs the same DevOps access.
