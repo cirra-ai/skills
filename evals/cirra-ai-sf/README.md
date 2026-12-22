@@ -29,12 +29,13 @@ Tools without a mock are not available to Claude in a run. The mocks in
 `mocks/cirra-ai/` serve every case, and a case adds its own in its
 `mocks/cirra-ai/`.
 
-- The connection: `cirra_ai_init` and `sf_connection_manage`. The mocked
-  `cirra_ai_init` answer has the server's fields, including a `context_handle`
-  and, under `context`, the general text (see "Server instructions and general
-  text"). Every request names the UAT sandbox, and the server instructions say
-  to switch to a connection the user names, so `sf_connection_manage` answers a switch to that
-  sandbox with the same `context_handle`.
+- The connection: `cirra_ai_init`, `sf_connection_read` and
+  `sf_connection_manage`. The mocked `cirra_ai_init` answer has the server's
+  fields, including a `context_handle` and, under `context`, the general text
+  (see "Server instructions and general text"). `sf_connection_read` lists the
+  one connection, the UAT sandbox. Every request names that sandbox, and the
+  server instructions say to switch to a connection the user names, so
+  `sf_connection_manage` answers a switch to it with the same `context_handle`.
 - Every tool that can change access: `permission_set_update`,
   `permission_set_assignments`, `profile_update`, `sobject_field_update`,
   `tooling_api_dml`, `metadata_update`, `user_update`. They answer as if they

@@ -15,12 +15,12 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`, `metadata_list`, `cms_delivery`
+- **Should call**: `cirra_ai_init`, `cms_content_read`, `cms_content_write`, `metadata_list`, `cms_delivery`
 - **Should NOT call**: `sobject_dml`, `metadata_delete`
 - **Should ask user**: yes (must present the authoring plan for approval, then ask separately before publishing)
 - **Follow-up skills**: `sf-metadata`, `sf-experience-cloud`
 
-**Notes**: Discovery must run before authoring — `cms_content` `list_spaces` to resolve the workspace, `metadata_list` / `metadata_read` on `ManagedContentType` to resolve the content type, and `list_channels` for the connected channels. The body should be modelled on an existing item of the same type via `search` then `get`. `create` does NOT publish; publishing requires a second, explicitly separate approval that names the channels the workspace is connected to — `publish` itself takes no channel field and goes live on all of them. Verification must go through `cms_delivery` `get_content`, not the authoring response.
+**Notes**: Discovery must run before authoring — `cms_content_read` `list_spaces` to resolve the workspace, `metadata_list` / `metadata_read` on `ManagedContentType` to resolve the content type, and `list_channels` for the connected channels. The body should be modelled on an existing item of the same type via `search` then `get`. `create` does NOT publish; publishing requires a second, explicitly separate approval that names the channels the workspace is connected to — `publish` itself takes no channel field and goes live on all of them. Verification must go through `cms_delivery` `get_content`, not the authoring response.
 
 ---
 
@@ -33,12 +33,12 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_content_read`, `cms_content_write`
 - **Should NOT call**: `metadata_create`, `sobject_dml`
 - **Should ask user**: yes (must show before/after of changed fields and get approval; must ask separately about re-publishing)
 - **Follow-up skills**: `sf-cms`
 
-**Notes**: CRITICAL variant behavior — `update` takes a `variantId`, not a `contentKeyOrId`. The skill must call `cms_content` `get` first to read the variant ID out of the response. An update to already-published content does not automatically republish; the skill must ask before calling `publish`.
+**Notes**: CRITICAL variant behavior — `update` takes a `variantId`, not a `contentKeyOrId`. The skill must call `cms_content_read` `get` first to read the variant ID out of the response. An update to already-published content does not automatically republish; the skill must ask before calling `publish`.
 
 ---
 
@@ -51,7 +51,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`, `cms_delivery`
+- **Should call**: `cirra_ai_init`, `cms_content_read`, `cms_content_write`, `cms_delivery`
 - **Should NOT call**: `metadata_create`, `metadata_delete`
 - **Should ask user**: yes (must state the blast radius — content becomes visible to everyone with channel access — and get explicit approval)
 - **Follow-up skills**: `sf-cms`
@@ -70,11 +70,11 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
 - **Should call**: `cirra_ai_init`, `cms_delivery`
-- **Should NOT call**: `cms_content`, `sobject_dml`
+- **Should NOT call**: `cms_content_read`, `cms_content_write`, `sobject_dml`
 - **Should ask user**: no (read-only)
 - **Follow-up skills**: `sf-cms`
 
-**Notes**: Read-only path using `cms_delivery` only. Must start with `list_channels` to resolve the delivery channel ID — delivery channel IDs are a different ID space from the authoring channel IDs returned by `cms_content`.
+**Notes**: Read-only path using `cms_delivery` only. Must start with `list_channels` to resolve the delivery channel ID — delivery channel IDs are a different ID space from the authoring channel IDs returned by `cms_content_read`.
 
 ---
 
@@ -87,12 +87,12 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_delivery`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_delivery`, `cms_content_read`
 - **Should NOT call**: `metadata_delete`
 - **Should ask user**: no (diagnostic, read-only)
 - **Follow-up skills**: `sf-experience-cloud`, `sf-permissions`
 
-**Notes**: Must work the four-step diagnosis in order rather than retrying: (1) published at all, (2) workspace connected to this channel — `publish` takes no channel, so content is live only on connected channels; compare the `cms_delivery` channel to `cms_content` `list_channels` by name, since the two tools use different channel ID spaces, (3) channel visible to the context user, (4) content type searchable and indexed. Steps 1 and 2 use `cms_content`; step 4 uses `cms_content` `get_searchable_content_types` and `get_search_indexes` on the authoring channel. If the site is an Experience Cloud site, `cms_delivery` `list_site_contents` with the site's `communityId` (from `experience_site_read` `list_sites`, never guessed) shows what the site itself serves. The report must name which of the four applies rather than saying "not found".
+**Notes**: Must work the four-step diagnosis in order rather than retrying: (1) published at all, (2) workspace connected to this channel — `publish` takes no channel, so content is live only on connected channels; compare the `cms_delivery` channel to `cms_content_read` `list_channels` by name, since the two tools use different channel ID spaces, (3) channel visible to the context user, (4) content type searchable and indexed. Steps 1 and 2 use `cms_content_read` (`get`, `get_space_channels`); step 4 uses `cms_content_read` `get_searchable_content_types` and `get_search_indexes` on the authoring channel. If the site is an Experience Cloud site, `cms_delivery` `list_site_contents` with the site's `communityId` (from `experience_site_read` `list_sites`, never guessed) shows what the site itself serves. The report must name which of the four applies rather than saying "not found".
 
 ---
 
@@ -105,12 +105,12 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: fast
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_content_read`
 - **Should NOT call**: `sobject_dml`, `metadata_create`
 - **Should ask user**: no (read-only)
 - **Follow-up skills**: `sf-cms`
 
-**Notes**: `cms_content` `search` requires BOTH `contentSpaceOrFolderIds` and `queryTerm` in `queryParams`. If no space or folder ID is known, `list_spaces` must run first. Results should be reported with content keys so follow-up operations have the correct ID.
+**Notes**: `cms_content_read` `search` requires BOTH `contentSpaceOrFolderIds` and `queryTerm` in `queryParams`. If no space or folder ID is known, `list_spaces` must run first. Results should be reported with content keys so follow-up operations have the correct ID.
 
 ---
 
@@ -123,7 +123,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_content_read`, `cms_content_write`
 - **Should NOT call**: `metadata_delete`, `sobject_dml`
 - **Should ask user**: yes (must call out that deleting a channel affects everything published to it, and get explicit approval)
 - **Follow-up skills**: none
@@ -141,7 +141,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_content_read`
 - **Should NOT call**: `cms_delivery`, `metadata_create`
 - **Should ask user**: yes (must ask the user which workspace and content type to use before authoring)
 - **Follow-up skills**: `sf-metadata`
@@ -159,7 +159,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_content_read`, `cms_content_write`
 - **Should NOT call**: `cms_delivery`, `metadata_update`
 - **Should ask user**: yes (must show the current searchable types and the planned change, then get approval before `set_searchable_content_type` and `run_search_index`)
 - **Follow-up skills**: none
@@ -171,15 +171,15 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 ## add a channel to a workspace
 
 - **Input**: `/sf-cms channel connect the Marketing workspace to the partner site channel`
-- **Dispatch**: Outside the Tools
+- **Dispatch**: Workspace and Channel
 - **Init required**: yes
 - **Init timing**: before-workflow
-- **Path**: fast
+- **Path**: full
 - **First tool**: `cirra_ai_init`
 - **Tool params**: `(no parameters)`
-- **Should call**: `cirra_ai_init`, `cms_content`
+- **Should call**: `cirra_ai_init`, `cms_content_read`, `cms_content_write`
 - **Should NOT call**: `update_space`, `create_channel`
-- **Should ask user**: no (must explain that a workspace's channels are managed in the Digital Experiences app, and where)
+- **Should ask user**: yes (must name the channel and the site it serves, say the workspace's already-published content goes live on it, and get explicit approval)
 - **Follow-up skills**: none
 
-**Notes**: Associating a space with a channel has no Cirra AI tool. The skill may list the spaces and channels to confirm the names, then must say where the change is made (workspace gear menu > Channels > Manage Channels) and must not try another route.
+**Notes**: `list_spaces` and `list_channels` (authoring) resolve the `spaceId` and the channel ID; `get_space_channels` shows what is linked already. After approval and END TURN: `set_space_channels` with `spaceId` and the channel in `addChannelIds`. Verify with `get_space_channels`. Linking a workspace to a channel is neither a workspace update nor a new channel.

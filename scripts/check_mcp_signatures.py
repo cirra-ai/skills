@@ -43,9 +43,9 @@ server's live tool catalog (``GET /v1/mcp/tools``, public, no key needed):
     that holds just an operation name (`` `get_space_channels` ``) or
     ``operation="..."``. Right after a tool's inline-code name, in the same sentence
     or table cell, it must be an operation of that tool:
-    `` `cms_content` `get_space_channels` ``,
-    `` `cms_content` with operation `list_spaces` ``,
-    `` `cms_content` (`get_space`, `update_space`) ``. Anywhere else it must be an
+    `` `cms_content_read` `get_space_channels` ``,
+    `` `cms_content_read` with operation `list_spaces` ``,
+    `` `cms_content_write` (`create_space`, `update_space`) ``. Anywhere else it must be an
     operation of some tool. A name counts only when some loaded catalog has it as a
     value of a tool's ``operation`` enum, so ordinary inline code (`` `spaceId` ``,
     `` `Status` ``) is never read as one.
