@@ -117,10 +117,10 @@ Perform a DML operation (insert, update, upsert, or delete) against the org.
 Post on a record's, user's or group's feed, or comment on a post, mentioning people so Salesforce notifies them. Use `chatter_write`, never `sobject_dml`: a `FeedItem` or `FeedComment` body that `sobject_dml` writes is plain text, so `@Name` in it mentions and notifies nobody.
 
 1. **Find each person** — `soql_query` on `User` (`Id`, `Name`, `IsActive`, filtered on the name and `IsActive = true`). When a name matches no active user, or more than one, ask the user who they meant; never post the name as text
-2. **Find the feed** — for a post, the ID of the record, user or group (`me` for the connected user's own feed); for a comment, the post's ID from `soql_query` on `FeedItem` filtered on `ParentId`
+2. **Find the feed** — for a post, the ID of the record, user or group (`me` for the connected user's own feed); for a comment, the post's ID from `soql_query` on `FeedItem` filtered on `ParentId`. When more than one post matches, show them and ask which one; never pick one
 3. **Approve** — show the exact text, the feed and the name of each person mentioned, and get explicit approval
 4. **Post** — `chatter_write` with operation `create_post` (`subjectId`, `message`) or `create_comment` (`feedElementId`, `message`). Write each person as `@[user ID]` and write the spaces around it yourself; Salesforce adds none. A post or comment mentions at most 25 people
-5. **Report** — name the people mentioned from the `Mention` segments in the reply's `body.messageSegments`
+5. **Report** — name the people mentioned from the `Mention` segments in the reply's `result.body.messageSegments`
 
 Posting in an Experience Cloud site is not covered: `chatter_write` posts only in the internal org.
 

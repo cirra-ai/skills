@@ -89,7 +89,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: yes (approve the exact text, the feed and the people mentioned; and who is meant when the name matches no active user or more than one)
 - **Follow-up skills**: none
 
-**Notes**: `chatter` routes to Post to Chatter. Find the user ID first and write it as `@[user ID]` in `message`; a typed `@Dana Lee` mentions nobody. Report the mentions from the reply's `Mention` segments.
+**Notes**: `chatter` routes to Post to Chatter. Find the user ID first and write it as `@[user ID]` in `message`; a typed `@Dana Lee` mentions nobody. Report the mentions from the `Mention` segments in `result.body.messageSegments`.
 
 ---
 
