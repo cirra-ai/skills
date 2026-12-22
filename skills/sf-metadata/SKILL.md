@@ -3,7 +3,7 @@ name: sf-metadata
 plugin: cirra-ai-sf
 argument-hint: '[create|update|delete|clone|describe] {ObjectName|FieldName|type} ...'
 metadata:
-  version: 2.4.8
+  version: 2.4.10
 description: >
   Salesforce metadata operations expert. Use when creating custom objects, fields, validation
   rules, record types, permission sets, or querying org metadata structures via the Cirra AI
@@ -48,10 +48,15 @@ Parse `$ARGUMENTS` to determine which workflow to follow:
 | `describe`, show object structure  | Describe Object          |
 | _(no argument or unclear)_         | Ask the user (see below) |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Create** — create custom objects, fields, validation rules, record types, permission sets\n2. **Update** — modify existing metadata components\n3. **Delete** — remove metadata from the org\n4. **Describe** — show object structure and fields")
+```text
+What would you like to do?
+
+1. **Create** — create custom objects, fields, validation rules, record types, permission sets
+2. **Update** — modify existing metadata components
+3. **Delete** — remove metadata from the org
+4. **Describe** — show object structure and fields
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
@@ -444,7 +449,7 @@ metadata_update(
 
 ### Phase 3.5: Access Strategy (MANDATORY — No Guesswork)
 
-After creating **Custom Objects**, **Custom Fields**, or **List Views**, you MUST propose a **specific, complete** access strategy and have the user confirm the **exact** profiles and permission sets involved. **Never assume, never guess, never silently default** to a single "Object_Access" permission set as if the audience were known. If you don't know who should have access, ask — using `AskUserQuestion`.
+After creating **Custom Objects**, **Custom Fields**, or **List Views**, you MUST propose a **specific, complete** access strategy and have the user confirm the **exact** profiles and permission sets involved. **Never assume, never guess, never silently default** to a single "Object_Access" permission set as if the audience were known. If you don't know who should have access, ask the user in the conversation.
 
 The full matrix, the mandatory prompt template, and per-layer metadata examples live in **`references/access-strategy.md`**. Cover all applicable layers:
 
@@ -979,11 +984,12 @@ the ECA list, and wait a minute. Do **not** rewrite the record to "fix" it.
 | sf-data        | -> sf-metadata | "Describe Custom_Object\_\_c fields" (discover structure) |
 | sf-permissions | -> sf-metadata | "Create Permission Set for new object"                    |
 
-| From sf-metadata | To Skill          | When                                                   |
-| ---------------- | ----------------- | ------------------------------------------------------ |
-| sf-metadata      | -> sf-flow        | After creating objects/fields that Flow will reference |
-| sf-metadata      | -> sf-data        | After deploying metadata, create test data             |
-| sf-metadata      | -> sf-permissions | Analyze permission sets in the org                     |
+| From sf-metadata | To Skill             | When                                                   |
+| ---------------- | -------------------- | ------------------------------------------------------ |
+| sf-metadata      | -> sf-flow           | After creating objects/fields that Flow will reference |
+| sf-metadata      | -> sf-data           | After deploying metadata, create test data             |
+| sf-metadata      | -> sf-permissions    | Analyze permission sets in the org                     |
+| sf-metadata      | -> sf-devops-promote | Ship sandbox changes through a DevOps Center pipeline  |
 
 ---
 

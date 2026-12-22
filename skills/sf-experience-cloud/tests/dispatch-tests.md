@@ -114,10 +114,10 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 
 ---
 
-## setting with no tool — audiences
+## setting with no tool — login and registration
 
-- **Input**: `/sf-experience-cloud change the audience for the partner portal home page`
-- **Dispatch**: Outside the Tools
+- **Input**: `/sf-experience-cloud change the login page for the partner portal`
+- **Dispatch**: Other Site Settings
 - **Init required**: yes
 - **Init timing**: before-workflow
 - **Path**: fast
@@ -125,10 +125,10 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Tool params**: `(no parameters)`
 - **Should call**: `cirra_ai_init`, `experience_site_read`
 - **Should NOT call**: `experience_site_write`, `metadata_update`
-- **Should ask user**: no (must explain that audiences are changed in Experience Builder, and give the Experience Builder URL if `get_site` returns one)
+- **Should ask user**: no (must explain that login and registration are changed in Experience Workspaces, and give the Experience Builder URL if `get_site` returns one)
 - **Follow-up skills**: `sf-help-fetch`
 
-**Notes**: Audiences, members, moderation, branding, and pages have no Cirra AI tool. The skill must say so and say where the change is made, and must not look for another way to reach the Salesforce resource.
+**Notes**: Members, login and registration, emails, reputation, pages, and branding have no Cirra AI tool. The skill must say so and say where the change is made, and must not look for another way to reach the Salesforce resource. Navigation menus, moderation, audiences, and topics are records or metadata that other tools change: see Other Site Settings.
 
 ---
 

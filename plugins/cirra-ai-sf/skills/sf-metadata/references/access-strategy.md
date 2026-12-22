@@ -31,26 +31,28 @@ it out and get the exact profile names.
 ## The mandatory prompt
 
 After a successful `metadata_create` of an object, field(s), or list view, ask
-the user to specify the access plan. Use `AskUserQuestion`. Do **not** proceed
+the user in the conversation to specify the access plan. Do **not** proceed
 with a generic "Invoice_Access" permission set as if the audience were known.
 
-```
-AskUserQuestion:
-  question: "Who should have access to <Artifact>? I need specifics — there should be no guesswork. Please confirm each layer:
+```text
+Who should have access to <Artifact>? I need specifics — there should be no guesswork. Please confirm each layer:
 
-    1. Object + Field access (CRUD + FLS): which PERMISSION SET(S) and/or PROFILE(S)?
-       (Recommended: grant via permission sets, not profiles — see cost note.)
-    2. Page Layout: which layout should each PROFILE (and record type) see?
-    3. Lightning Record Page: org default, or assigned to specific apps / profiles / record types?
-    4. (List views) Visibility: visible to all users, or shared only to specific groups/roles/queues?"
-  header: "Access plan"
-  options:
-    - label: "I'll name the exact profiles & permission sets"
-      description: "You provide the specific profile/permission-set names for each layer; I build them."
-    - label: "Use one new permission set for object+FLS, leave layouts/pages manual"
-      description: "I create <Object>_Access (object CRUD + FLS) and give you exact Setup steps for layout/page/list-view assignment (zero profile-edit credits)."
-    - label: "Full strategy incl. profile layout assignment"
-      description: "I also update the named profiles' layoutAssignments and activate the Lightning page (costs profile-update credits — see cost note)."
+1. Object + Field access (CRUD + FLS): which PERMISSION SET(S) and/or PROFILE(S)?
+   (Recommended: grant via permission sets, not profiles — see cost note.)
+2. Page Layout: which layout should each PROFILE (and record type) see?
+3. Lightning Record Page: org default, or assigned to specific apps / profiles / record types?
+4. (List views) Visibility: visible to all users, or shared only to specific groups/roles/queues?
+
+How should I build it?
+
+A. I'll name the exact profiles & permission sets — you provide the specific
+   profile/permission-set names for each layer; I build them.
+B. Use one new permission set for object+FLS, leave layouts/pages manual — I create
+   <Object>_Access (object CRUD + FLS) and give you exact Setup steps for
+   layout/page/list-view assignment (zero profile-edit credits).
+C. Full strategy incl. profile layout assignment — I also update the named profiles'
+   layoutAssignments and activate the Lightning page (costs profile-update credits — see
+   cost note).
 ```
 
 Never collapse this to a yes/no "generate a permission set?" question. The user

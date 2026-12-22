@@ -3,7 +3,7 @@ name: sf-apex
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] [class|trigger|test-class] {name} ...'
 metadata:
-  version: 2.2.6
+  version: 2.2.7
 description: >
   Generates and reviews Salesforce Apex code with 2026 best practices and 150-point scoring using the Cirra AI
   MCP Server. Use when writing Apex classes, triggers, test classes, batch
@@ -26,10 +26,14 @@ Parse `$ARGUMENTS` to determine which action workflow to run:
 | `validate`, review, score           | Validate Apex            |
 | _(no argument or unclear)_          | Ask the user (see below) |
 
-When the operation is missing or unclear, **you MUST use `AskUserQuestion`** before proceeding:
+When the operation is missing or unclear, **you MUST ask the user in the conversation** before proceeding:
 
-```
-AskUserQuestion(question="What would you like to do?\n\n1. **Create** — generate a new Apex class or trigger\n2. **Update** — fetch, modify, validate, and redeploy\n3. **Validate** — score existing Apex code")
+```text
+What would you like to do?
+
+1. **Create** — generate a new Apex class or trigger
+2. **Update** — fetch, modify, validate, and redeploy
+3. **Validate** — score existing Apex code
 ```
 
 Do NOT guess the operation or default to one. Wait for the user's answer.
@@ -86,7 +90,7 @@ Create a new Apex class or trigger following 2026 best practices.
 
 ### 1. Gather requirements
 
-Use AskUserQuestion to collect:
+Ask the user in the conversation for:
 
 - **Type**: Trigger, Service, Selector, Batch, Queueable, Test, or other
 - **Primary purpose**: one sentence description

@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Build a ChatGPT / Codex plugin tree under dist/openai/ from skills/.
 
+The same tree is the ChatGPT Work / Codex manual-install zip. With
+--directory it is built under dist/openai-directory/ instead, named after the
+published plugin in the OpenAI plugin directory: that is the package uploaded
+there. Listing text, links, the directory package name and the MCP server's
+OAuth settings come from scripts/openai-listing.json.
+
 Produces:
   dist/openai/
-    .codex-plugin/plugin.json
-    .mcp.json
-    manifest.json          # skill versions + provenance
-    assets/icon.svg
+    .codex-plugin/plugin.json   # identity + directory listing (interface)
+    .mcp.json                   # MCP server + extensions["com.openai"].auth
+    manifest.json               # skill versions + provenance
+    assets/icon-large.png       # listing logo
+    assets/icon-small.png       # composer icon
     skills/<name>/
-      SKILL.md             # name + description only
+      SKILL.md                  # name + description only
       agents/openai.yaml
-      assets/icon.svg
+      assets/icon-small.png
       references/ ...
       scripts/ ...
 """
@@ -18,6 +25,7 @@ Produces:
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import shutil
@@ -32,8 +40,18 @@ except ImportError:  # pragma: no cover - PyYAML may be missing in minimal envs
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "scripts" / "openai-package-config.yaml"
+LISTING_PATH = REPO_ROOT / "scripts" / "openai-listing.json"
+SHARED_ASSETS = REPO_ROOT / "shared" / "assets"
+# The Cirra AI logo. shared/assets/icon.svg is a placeholder, not the logo.
+LOGO = "icon-large.png"
+SMALL_ICON = "icon-small.png"
 OUT_DIR = REPO_ROOT / "dist" / "openai"
 PLUGIN_NAME = "cirra-ai-sf"
+# The package uploaded to the OpenAI plugin directory. An update must carry
+# the published plugin's name (upload check plugin_name_mismatch), which
+# OpenAI assigned, so that build differs from dist/openai in name only.
+# https://developers.openai.com/plugins/deploy/submission-errors#zip-upload-errors-and-warnings
+DIRECTORY_OUT_DIR = REPO_ROOT / "dist" / "openai-directory"
 PLUGIN_VERSION_PATH = REPO_ROOT / "plugins" / "cirra-ai-sf" / ".claude-plugin" / "plugin.json"
 
 
@@ -188,6 +206,9 @@ def should_exclude(rel: Path, patterns: list[str]) -> bool:
             if name.endswith(pat[1:]):
                 return True
             continue
+        if any(ch in pat for ch in "*?[") and fnmatch.fnmatchcase(rel_posix, pat):
+            # path glob like references/flow-metadata-schema*.json
+            return True
         if rel_posix == pat or rel_posix.startswith(pat.rstrip("/") + "/"):
             return True
         if name == pat:
@@ -213,11 +234,10 @@ def copy_skill(skill_dir: Path, dest: Path, excludes: list[str]) -> None:
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, out)
 
-    # Always ship the SVG icon
-    icon_src = REPO_ROOT / "shared" / "assets" / "icon.svg"
+    # Always ship the logo the skill's agents/openai.yaml points at.
     assets = dest / "assets"
     assets.mkdir(exist_ok=True)
-    shutil.copy2(icon_src, assets / "icon.svg")
+    shutil.copy2(SHARED_ASSETS / SMALL_ICON, assets / SMALL_ICON)
 
 
 def ensure_openai_yaml(skill_dest: Path, skill_name: str, display: str, short: str, prompt: str) -> None:
@@ -225,21 +245,29 @@ def ensure_openai_yaml(skill_dest: Path, skill_name: str, display: str, short: s
     agents.mkdir(exist_ok=True)
     yaml_path = agents / "openai.yaml"
     if yaml_path.exists():
-        text = yaml_path.read_text()
-        text = text.replace("./assets/icon-small.png", "./assets/icon.svg")
-        text = text.replace("./assets/icon-large.png", "./assets/icon.svg")
-        # Drop icon_large if both point at same svg — keep both keys for compatibility
+        # Source files point at icon.svg or the PNG pair; only the small PNG ships.
+        text = re.sub(
+            r'^(\s*icon_(?:small|large):\s*).*$',
+            rf'\g<1>"./assets/{SMALL_ICON}"',
+            yaml_path.read_text(),
+            flags=re.MULTILINE,
+        )
         yaml_path.write_text(text)
         return
     yaml_path.write_text(
         "interface:\n"
         f'  display_name: "{display}"\n'
         f'  short_description: "{short}"\n'
-        '  icon_small: "./assets/icon.svg"\n'
-        '  icon_large: "./assets/icon.svg"\n'
+        f'  icon_small: "./assets/{SMALL_ICON}"\n'
+        f'  icon_large: "./assets/{SMALL_ICON}"\n'
         '  brand_color: "#4068EB"\n'
         f'  default_prompt: "{prompt}"\n'
     )
+
+
+def load_listing() -> dict:
+    """Directory listing text, links and MCP auth (scripts/openai-listing.json)."""
+    return json.loads(LISTING_PATH.read_text())
 
 
 def plugin_version() -> str:
@@ -247,27 +275,33 @@ def plugin_version() -> str:
     return data.get("version", "0.0.0")
 
 
-def build() -> dict:
+def build(out_dir: Path = OUT_DIR, plugin_name: str = PLUGIN_NAME) -> dict:
     config = load_config()
+    listing = load_listing()
     excludes_always = list(config.get("exclude_always", []))
     excludes_by_skill = config.get("exclude_by_skill", {})
 
-    if OUT_DIR.exists():
-        shutil.rmtree(OUT_DIR)
-    OUT_DIR.mkdir(parents=True)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
 
     # Plugin root assets / manifests
-    (OUT_DIR / "assets").mkdir()
-    shutil.copy2(REPO_ROOT / "shared" / "assets" / "icon.svg", OUT_DIR / "assets" / "icon.svg")
-    shutil.copy2(REPO_ROOT / "LICENSE", OUT_DIR / "LICENSE")
+    (out_dir / "assets").mkdir()
+    for icon in (LOGO, SMALL_ICON):
+        shutil.copy2(SHARED_ASSETS / icon, out_dir / "assets" / icon)
+    shutil.copy2(REPO_ROOT / "LICENSE", out_dir / "LICENSE")
 
     version = plugin_version()
-    codex_dir = OUT_DIR / ".codex-plugin"
+    codex_dir = out_dir / ".codex-plugin"
     codex_dir.mkdir()
+    # Codex format: the listing goes in the root "interface". Review cases,
+    # release notes and country targeting are left out on purpose: an upload
+    # that omits them keeps the values saved in the plugin submission portal.
+    # https://developers.openai.com/plugins/deploy/submission#automatically-provide-submission-and-review-information
     plugin_json = {
-        "name": PLUGIN_NAME,
+        "name": plugin_name,
         "version": version,
-        "description": "Salesforce admin skills for ChatGPT and Codex via the Cirra AI MCP Server.",
+        "description": listing["description"],
         "author": {"name": "Cirra AI", "email": "info@cirra.ai", "url": "https://github.com/cirra-ai"},
         "homepage": "https://skills.cirra.ai/",
         "repository": "https://github.com/cirra-ai/skills",
@@ -276,31 +310,28 @@ def build() -> dict:
         "skills": "./skills/",
         "mcpServers": "./.mcp.json",
         "interface": {
-            "displayName": "Cirra AI Salesforce",
-            "shortDescription": "Salesforce admin skills powered by Cirra AI",
-            "brandColor": "#4068EB",
-            "logo": "./assets/icon.svg",
-            "composerIcon": "./assets/icon.svg",
-            "defaultPrompt": [
-                "Use Cirra AI skills to audit my Salesforce org",
-                "Create a production-ready Salesforce Flow with sf-flow",
-                "Build an Apex class with sf-apex best practices",
-            ],
+            **listing["interface"],
+            "logo": f"./assets/{LOGO}",
+            "composerIcon": f"./assets/{SMALL_ICON}",
         },
     }
     (codex_dir / "plugin.json").write_text(json.dumps(plugin_json, indent=2) + "\n")
 
+    # A public submission needs the OAuth settings on the server entry.
+    # https://developers.openai.com/plugins/deploy/submission#configure-authentication-for-submission
+    server = listing["mcpServer"]
     mcp = {
         "mcpServers": {
-            "cirra-ai": {
+            server["name"]: {
                 "type": "http",
-                "url": "https://mcp.cirra.ai/mcp",
+                "url": server["url"],
+                "extensions": {"com.openai": {"auth": server["auth"]}},
             }
         }
     }
-    (OUT_DIR / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n")
+    (out_dir / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n")
 
-    skills_out = OUT_DIR / "skills"
+    skills_out = out_dir / "skills"
     skills_out.mkdir()
     manifest_skills: dict = {}
 
@@ -348,10 +379,10 @@ def build() -> dict:
     manifest = {
         "formatVersion": 1,
         "sourceCommit": git_source_commit(),
-        "plugin": {"name": PLUGIN_NAME, "version": version},
+        "plugin": {"name": plugin_name, "version": version},
         "skills": manifest_skills,
     }
-    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 
@@ -361,6 +392,12 @@ def main() -> None:
         "--assemble",
         action="store_true",
         help="Run assemble.sh + sync shared assets before packaging",
+    )
+    parser.add_argument(
+        "--directory",
+        action="store_true",
+        help="Build the OpenAI plugin directory upload (dist/openai-directory) "
+        "under the published plugin's package name",
     )
     args = parser.parse_args()
     if args.assemble:
@@ -373,9 +410,13 @@ def main() -> None:
                 assets.mkdir(exist_ok=True)
                 shutil.copy2(icon, assets / "icon.svg")
 
-    print("=== Packaging OpenAI / ChatGPT plugin ===")
-    build()
-    print(f"Output: {OUT_DIR}")
+    if args.directory:
+        out_dir, plugin_name = DIRECTORY_OUT_DIR, load_listing()["directoryPackageName"]
+    else:
+        out_dir, plugin_name = OUT_DIR, PLUGIN_NAME
+    print(f"=== Packaging OpenAI / ChatGPT plugin ({plugin_name}) ===")
+    build(out_dir, plugin_name)
+    print(f"Output: {out_dir}")
 
 
 if __name__ == "__main__":
