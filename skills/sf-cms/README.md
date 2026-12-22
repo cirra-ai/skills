@@ -72,18 +72,18 @@ Creating or updating content never makes it live. The skill asks again before pu
 
 > This section is for Salesforce developers building integrations. Admins can skip it.
 
-| Operation                      | MCP Tool                                                                                                                |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Discover workspaces / channels | `cms_content` (`list_spaces`, `list_channels`)                                                                          |
-| Discover content types         | `metadata_list` / `metadata_read` (`ManagedContentType`)                                                                |
-| Search content                 | `cms_content` (`search`)                                                                                                |
-| Create / clone content         | `cms_content` (`create`, `clone`)                                                                                       |
-| Edit / remove content          | `cms_content` (`update`, `delete`) — operates on a variant                                                              |
-| Publish / unpublish            | `cms_content` (`publish`, `unpublish`) — unpublish takes variant IDs                                                    |
-| Read what is live              | `cms_delivery`                                                                                                          |
-| Published content of a site    | `cms_delivery` (`list_site_contents`)                                                                                   |
-| Channel search settings        | `cms_content` (`get_searchable_content_types`, `set_searchable_content_type`, `get_search_indexes`, `run_search_index`) |
-| Link a workspace to channels   | `cms_content` (`get_space_channels`, `set_space_channels`)                                                              |
+| Operation                      | MCP Tool                                                                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discover workspaces / channels | `cms_content_read` (`list_spaces`, `list_channels`)                                                                                                |
+| Discover content types         | `metadata_list` / `metadata_read` (`ManagedContentType`)                                                                                           |
+| Search content                 | `cms_content_read` (`search`)                                                                                                                      |
+| Create / clone content         | `cms_content_write` (`create`, `clone`)                                                                                                            |
+| Edit / remove content          | `cms_content_write` (`update`, `delete`) — operates on a variant                                                                                   |
+| Publish / unpublish            | `cms_content_write` (`publish`, `unpublish`) — unpublish takes variant IDs                                                                         |
+| Read what is live              | `cms_delivery`                                                                                                                                     |
+| Published content of a site    | `cms_delivery` (`list_site_contents`)                                                                                                              |
+| Channel search settings        | `cms_content_read` (`get_searchable_content_types`, `get_search_indexes`), `cms_content_write` (`set_searchable_content_type`, `run_search_index`) |
+| Link a workspace to channels   | `cms_content_read` (`get_space_channels`), `cms_content_write` (`set_space_channels`)                                                              |
 
 ## Requirements
 
