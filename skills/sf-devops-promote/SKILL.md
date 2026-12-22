@@ -2,7 +2,7 @@
 name: sf-devops-promote
 plugin: cirra-ai-sf
 metadata:
-  version: 1.0.2
+  version: 1.0.3
 argument-hint: '[discover|promote|advance|status] {work-item|stage|components} ...'
 description: >
   Salesforce DevOps Center (Lifecycle Center) promotion expert. Use whenever the user wants to move
