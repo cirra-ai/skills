@@ -2,7 +2,7 @@
 name: sf-devops-promote
 plugin: cirra-ai-sf
 metadata:
-  version: 1.0.1
+  version: 1.0.2
 argument-hint: '[discover|promote|advance|status] {work-item|stage|components} ...'
 description: >
   Salesforce DevOps Center (Lifecycle Center) promotion expert. Use whenever the user wants to move
@@ -74,7 +74,7 @@ call. Three orgs can be involved, and each call runs against one of them:
   component checks in Verify and Report run here, with `sf_user` set to that org's connection.
   The hub and the sandbox are the wrong orgs for a promotion to UAT or any other non-hub stage.
 
-`sf_connection_manage` with action `list` shows the connections. Match a stage's org by
+`sf_connection_read` with action `list` shows the connections. Match a stage's org by
 `DevopsEnvironment.OrgIdentifier` (see Verify and Report).
 
 ## CRITICAL: Two approvals, and a promotion is its own approval
@@ -312,7 +312,7 @@ to.
 1. Read the target stage's `DevOpsEnvironmentId` with `soql_query` on `DevopsPipelineStage`.
 2. Read that environment's `OrgIdentifier` with `soql_query` on `DevopsEnvironment`. It is the
    18-character id of the Salesforce org the stage deploys to.
-3. `sf_connection_manage` with action `list`. Pick the connection whose `organization_id` matches
+3. `sf_connection_read` with action `list`. Pick the connection whose `organization_id` matches
    `OrgIdentifier` on the first 15 characters. If none matches, report the deployment result and
    say the target org is not connected, so the components could not be confirmed there. Do not
    check a different org instead.
