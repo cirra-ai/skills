@@ -269,9 +269,9 @@ Use this for "what is live?" and "why isn't this showing on the site?".
 4. **`set_taxonomy_terms`** with the `body`. This requires API version 63.0 or later.
 5. **Verify and report.**
 
-`get_taxonomy_terms` and `set_taxonomy_terms` change which terms a content item carries. The
-taxonomies and their terms are records: create, rename, or delete them with `sobject_dml` on
-`ContentTaxonomy` and `ContentTaxonomyTerm`, and read them with `soql_query` (API 63.0 or later).
+`get_taxonomy_terms` reads which terms a content item carries, and `set_taxonomy_terms` changes
+them. The taxonomies and their terms are records: create, rename, or delete them with `sobject_dml`
+on `ContentTaxonomy` and `ContentTaxonomyTerm`, and read them with `soql_query` (API 63.0 or later).
 
 ### Search Settings
 
