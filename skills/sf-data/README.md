@@ -13,6 +13,7 @@ Salesforce data and SOQL expert skill for AI coding tools. Build, optimize, and 
 - **Aggregate Functions**: COUNT, SUM, AVG, MIN, MAX with GROUP BY
 - **CRUD Operations**: Create, read, update, delete records via Cirra AI MCP Server
 - **Bulk Operations (Bulk API 2.0)**: `bulk_dml` for loads, mass updates, deletes and CSV uploads beyond 200 records; `bulk_query` for exports of thousands of rows
+- **Chatter with @mentions**: `chatter_write` posts on a record's, user's or group's feed, or comments on a post, and notifies the people it mentions
 - **Test Data Seeding**: Seed records through `sobject_dml`/`bulk_dml`; Apex factory templates for sf-apex test classes (Cirra cannot run anonymous Apex)
 - **Record Tracking & Cleanup**: Cleanup queries and delete-order guidance
 - **Pre-Flight Validation**: Lightweight pass/fail checks for data operations (PII detection, missing params, syntax errors)
@@ -58,6 +59,7 @@ Request: "Create 251 test Account records with varying Industries for trigger te
 | Update           | "Update Account 001xxx with new Industry"                                              |
 | Bulk Update      | "Set Region to EMEA on every Contact in the Netherlands" (`bulk_dml` update by filter) |
 | Delete           | "Delete all test records with Name LIKE 'Test%'"                                       |
+| Chatter          | "Post on the Acme account asking Dana Lee to review the renewal" (`chatter_write`)     |
 | Cleanup          | "Generate cleanup queries for all records created today"                               |
 
 ## Execution Modes
@@ -112,6 +114,7 @@ Authoritative signatures: `../../shared/references/cirra-mcp-tools.md`.
 | Bulk DML              | `bulk_dml(operation="insert", sObject="Account", records=[...])` — omit `records` to open a CSV-upload job                        |
 | Bulk update by filter | `bulk_dml(operation="update", sObject="Account", whereClause="...", set={...})` previews the count; add `expectedCount` to run it |
 | Bulk export           | `bulk_query(sObject="Contact", fields=["Id", "Name", "Account.Name"])`                                                            |
+| Chatter post          | `chatter_write(operation="create_post", subjectId="001...", message="Please review, @[005...].")`                                 |
 | Describe              | `sobject_describe(sObject="Account")`                                                                                             |
 | Tooling               | `tooling_api_query(sObject="CustomField", fields=["Id", "DeveloperName"], whereClause="TableEnumOrId='Account'")`                 |
 
