@@ -1,0 +1,74 @@
+# Approve and merge Dependabot pull requests as soon as every check has passed,
+# one at a time, then start the checks of the next one. What merges and what
+# stays open: the docstrings in .github/scripts/dependabot_merge.py.
+#
+# Only reports until the variable DEPENDABOT_MERGE_APP_CLIENT_ID is set. Delete
+# it to go back to that.
+#
+# These events run this file from the default branch with this repository's
+# secrets, never code from the pull request.
+
+name: Merge Dependabot PRs
+
+on:
+  # The checks GitHub Actions runs.
+  workflow_run:
+    workflows: ['CI', 'CodeQL', 'Build & Publish']
+    types: [completed]
+    branches: ['dependabot/**']
+  # The checks other apps run.
+  check_suite:
+    types: [completed]
+  # A merge leaves the open ones without its commit.
+  push:
+    branches: [main]
+  # In case an event was missed.
+  schedule:
+    - cron: '56 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# A run for a check on another branch does nothing. It gets a group of its own
+# so it cannot push a waiting run out of the queue.
+concurrency:
+  group: dependabot-merge${{ github.event_name == 'check_suite' && !startsWith(github.event.check_suite.head_branch, 'dependabot/') && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Merge Dependabot PRs
+    if: github.event_name != 'check_suite' || startsWith(github.event.check_suite.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A push or merge made with the job's own token starts no workflows.
+      - name: Make a token for this repository
+        id: app
+        if: vars.DEPENDABOT_MERGE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Merge what passes
+        env:
+          BASE_BRANCH: main
+          TEST_CHECKS: |
+            lint
+            test
+          READ_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: python3 -I .github/scripts/dependabot_merge.py
