@@ -3,7 +3,7 @@ name: sf-flow
 plugin: cirra-ai-sf
 argument-hint: '[create|update|validate] {FlowName} ...'
 metadata:
-  version: 2.5.17
+  version: 2.5.18
 description: >
   Creates and validates Salesforce flows with 110-point scoring and Summer '26 best practices
   using Cirra AI MCP Server. Use when building record-triggered flows, screen flows,
@@ -126,7 +126,7 @@ If it exists, suggest running with `update <FlowApiName>` instead.
 Create the flow XML following the sf-flow skill guidelines (see Workflow Design section below):
 
 - Proper API naming conventions (snake_case with descriptive prefix)
-- Fault paths on all DML and callout elements
+- Fault paths on all DML and callout elements (not in a before-save flow)
 - Bulkification patterns (no DML or SOQL in loops)
 - Description and labels on all elements
 - `runInMode="SystemModeWithoutSharing"` only where justified
@@ -141,7 +141,7 @@ Write the generated metadata to a temp file (`/tmp/<FlowApiName>.flow-meta.xml` 
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/sf-flow/scripts/validate_flow_cli.py" "/tmp/<FlowApiName>.flow-meta.xml"
 ```
 
-Fix any **CRITICAL** or **HIGH** issues before deploying — including missing `faultConnector` on `actionCalls`, `recordCreates`, `recordUpdates`, `recordDeletes`, `recordLookups`, `apexPluginCalls`, and `waits` with callouts. A score below 80% (88/110) is a hard stop unless the user explicitly accepts the lower score after you state why (the **deploy gate** — the same rule applies everywhere in this skill; MEDIUM/LOW warnings and advisories never block, but list them in the report).
+Fix any **CRITICAL** or **HIGH** issues before deploying — including, outside before-save flows, missing `faultConnector` on `actionCalls`, `recordCreates`, `recordUpdates`, `recordDeletes`, `recordLookups`, `apexPluginCalls`, and `waits` with callouts. A score below 80% (88/110) is a hard stop unless the user explicitly accepts the lower score after you state why (the **deploy gate** — the same rule applies everywhere in this skill; MEDIUM/LOW warnings and advisories never block, but list them in the report).
 
 **Self-check before every `metadata_create` / `metadata_update` / `tooling_api_dml` call on a Flow.** Answer these four questions out loud (in your reasoning) before invoking the tool:
 
@@ -152,7 +152,7 @@ Fix any **CRITICAL** or **HIGH** issues before deploying — including missing `
 
 If you cannot answer "yes" to all four, do not call the deployment tool. Stop, run the validator, and resume.
 
-**Default fault-routing rule for every Flow.** Every element that can fault at runtime needs a `faultConnector`: every `actionCalls` (email, callout, invocable Apex), every `recordCreates` / `recordUpdates` / `recordDeletes` / `recordLookups`, every `apexPluginCalls`, and every `waits` involving a callout. Routing the fault to a no-op terminal element is acceptable; routing it to the success path is not (it hides failures).
+**Default fault-routing rule for every Flow except before-save.** A `RecordBeforeSave` flow gets no `faultConnector`: its faults propagate and stop the save (see the save-blocking rule below), and the validator does not ask for one. In every other Flow, every element that can fault at runtime needs a `faultConnector`: every `actionCalls` (email, callout, invocable Apex), every `recordCreates` / `recordUpdates` / `recordDeletes` / `recordLookups`, every `apexPluginCalls`, and every `waits` involving a callout. Routing the fault to a no-op terminal element is acceptable; routing it to the success path is not (it hides failures).
 
 ### Step 5. Deploy
 
@@ -1120,7 +1120,7 @@ Compound fields — the person **`Name`** (on Contact and Lead), **Address** fie
 | `getFirstRecordOnly`               | Set to `true` for single-record queries | Avoids collection overhead                                                                                                                                                                                                         |
 | `storeOutputAutomatically`         | Keep `true` (default)                   | Simpler, modern approach — auto-stores the record. Set `false` with explicit `queriedFields` only when the flow runs in system mode AND the object carries sensitive fields (the validator flags `true` only in system-mode flows) |
 | `assignNullValuesIfNoRecordsFound` | Set to `false`                          | Preserves previous variable value                                                                                                                                                                                                  |
-| `faultConnector`                   | Always include                          | Handle query failures gracefully                                                                                                                                                                                                   |
+| `faultConnector`                   | Always include, except before-save      | Handle query failures gracefully                                                                                                                                                                                                   |
 | `filterLogic`                      | Use `and` for multiple filters          | Clear filter behavior                                                                                                                                                                                                              |
 
 ### Critical Requirements
@@ -1128,7 +1128,7 @@ Compound fields — the person **`Name`** (on Contact and Lead), **Address** fie
 - **API 67.0**: Latest features
 - **No DML in Loops**: Collect in loop → DML after loop (causes bulk failures otherwise)
 - **Bulkify**: For RELATED records only - platform handles triggered record batching
-- **Fault Paths**: All DML must have fault connectors
+- **Fault Paths**: All DML must have fault connectors (a before-save flow has none)
   - ⚠️ **Fault connectors CANNOT self-reference** - Error: "element cannot be connected to itself"
   - Route fault connectors to a DIFFERENT element (dedicated error handler)
 
