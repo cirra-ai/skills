@@ -2,7 +2,7 @@
 name: sf-experience-cloud
 plugin: cirra-ai-sf
 metadata:
-  version: 1.1.3
+  version: 1.1.4
 argument-hint: '[list|get|templates|create|publish|content] {site-name|communityId} ...'
 description: >
   Salesforce Experience Cloud site expert. Use whenever the user wants to list or inspect
@@ -245,20 +245,20 @@ change is made, and give the user the Experience Builder URL from `get_site` whe
 one. Every change needs approval, as any other write does. The records follow the team's
 business-data access setting, while the site tools follow the metadata setting.
 
-| Setting                                                                           | Where it is changed                                                                                                                         |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Navigation menus                                                                  | `sobject_dml` on `NavigationLinkSet` and `NavigationMenuItem` (API 45.0+; Experience Builder sites only; up to 20 items a menu)             |
-| Flagged items; moderation history                                                 | `soql_query`, and `sobject_dml` insert or delete, on `NetworkModeration`; `soql_query` on `NetworkActivityAudit`                            |
-| Moderation rules and keyword lists                                                | the `ModerationRule` and `KeywordList` metadata types (`sf-metadata`)                                                                       |
-| Audiences                                                                         | `soql_query`, and `sobject_dml` update or delete, on `Audience`; `Audience` records cannot be inserted, so create one in Experience Builder |
-| Navigational and featured topics; topics on records                               | the `ManagedTopics` metadata type (`sf-metadata`); `sobject_dml` insert or delete on `TopicAssignment`                                      |
-| A site's data categories                                                          | read with `soql_query` on `NetworkDataCategory`; no Cirra AI tool changes them                                                              |
-| Activate or deactivate a site                                                     | Setup > Digital Experiences > Sites, then Experience Workspaces > Administration (activation sends a welcome email to all members)          |
-| Members, login and registration, emails, site status and URL                      | Experience Workspaces > Administration                                                                                                      |
-| Reputation                                                                        | Experience Workspaces                                                                                                                       |
-| Pages, components, theme and branding                                             | Experience Builder (then publish with this skill)                                                                                           |
-| Chatter in a site (feeds, groups, posts)                                          | Read posts and comments with `soql_query` on `FeedItem` and `FeedComment`; posting is not reachable through Cirra AI                        |
-| Site configuration the Metadata API carries (for example `Network`, `CustomSite`) | `sf-metadata`, then publish with this skill                                                                                                 |
+| Setting                                                                           | Where it is changed                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Navigation menus                                                                  | `sobject_dml` on `NavigationLinkSet` and `NavigationMenuItem` (API 45.0+; Experience Builder sites only; up to 20 items a menu)                                                                                        |
+| Flagged items; moderation history                                                 | `soql_query`, and `sobject_dml` insert or delete, on `NetworkModeration`; `soql_query` on `NetworkActivityAudit`                                                                                                       |
+| Moderation rules and keyword lists                                                | the `ModerationRule` and `KeywordList` metadata types (`sf-metadata`)                                                                                                                                                  |
+| Audiences                                                                         | `soql_query`, and `sobject_dml` update or delete, on `Audience`; `Audience` records cannot be inserted, so create one in Experience Builder                                                                            |
+| Navigational and featured topics; topics on records                               | the `ManagedTopics` metadata type (`sf-metadata`); `sobject_dml` insert or delete on `TopicAssignment`                                                                                                                 |
+| A site's data categories                                                          | read with `soql_query` on `NetworkDataCategory`; no Cirra AI tool changes them                                                                                                                                         |
+| Activate or deactivate a site                                                     | Setup > Digital Experiences > Sites, then Experience Workspaces > Administration (activation sends a welcome email to all members)                                                                                     |
+| Members, login and registration, emails, site status and URL                      | Experience Workspaces > Administration                                                                                                                                                                                 |
+| Reputation                                                                        | Experience Workspaces                                                                                                                                                                                                  |
+| Pages, components, theme and branding                                             | Experience Builder (then publish with this skill)                                                                                                                                                                      |
+| Chatter in a site (feeds, groups, posts)                                          | Read posts and comments with `soql_query` on `FeedItem` and `FeedComment`; posting in a site is not reachable through Cirra AI. `chatter_write` (`sf-data`) posts and comments with @mentions only in the internal org |
+| Site configuration the Metadata API carries (for example `Network`, `CustomSite`) | `sf-metadata`, then publish with this skill                                                                                                                                                                            |
 
 Setup paths change between releases. When the user needs click-by-click steps, read the current
 Salesforce Help page with `sf-help-fetch` rather than reciting them from memory.

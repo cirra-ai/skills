@@ -75,6 +75,24 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 
 ---
 
+## post to Chatter with a mention
+
+- **Input**: `/sf-data chatter post on the Acme Account asking Dana Lee to review the renewal`
+- **Dispatch**: Post to Chatter
+- **Init required**: yes
+- **Init timing**: before-workflow
+- **Path**: full
+- **First tool**: `soql_query` (the `User` named, and the Account's ID)
+- **Should call**: `chatter_write`
+- **Tool params**: `operation: create_post, subjectId: 001..., message: '@[005...] please review the renewal.'`
+- **Should NOT call**: `sobject_dml` (an inserted `FeedItem` stores `@Name` as plain text)
+- **Should ask user**: yes (approve the exact text, the feed and the people mentioned; and who is meant when the name matches no active user or more than one)
+- **Follow-up skills**: none
+
+**Notes**: `chatter` routes to Post to Chatter. Find the user ID first and write it as `@[user ID]` in `message`; a typed `@Dana Lee` mentions nobody. Report the mentions from the `Mention` segments in `result.body.messageSegments`.
+
+---
+
 ## delete with large batch
 
 - **Input**: `/sf-data delete 500 Account records where Industry = 'Test'`
