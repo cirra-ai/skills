@@ -59,7 +59,7 @@
 
 ## Error Handling
 
-- [ ] All DML elements have fault paths
+- [ ] All DML elements have fault paths (a before-save flow has none)
 - [ ] Error messages are user-friendly
 - [ ] Rollback logic works (if multi-step DML)
 - [ ] Error logging captures context

@@ -209,7 +209,7 @@ Parent Flow
 
 **Fault Paths**:
 
-- [ ] All DML operations have fault paths
+- [ ] All DML operations have fault paths (a before-save flow has none)
 - [ ] Fault paths connect to error logging
 - [ ] Critical failures stop execution
 - [ ] Non-critical failures logged but don't block
