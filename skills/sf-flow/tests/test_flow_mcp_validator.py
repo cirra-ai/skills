@@ -135,6 +135,14 @@ class TestAntiPatternBlocking:
         assert len(flagged) > 0
 
 
+    def test_basic_check_exempts_before_save_only(self):
+        """The fallback check asks for no faultConnector in a before-save flow."""
+        before = _read_fixture("before_save_no_fault.flow-meta.xml")
+        after = before.replace("RecordBeforeSave", "RecordAfterSave")
+        assert not any("faultConnector" in i["message"] for i in mod._basic_flow_check(before, "F")["issues"])
+        assert any("faultConnector" in i["message"] for i in mod._basic_flow_check(after, "F")["issues"])
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 3. EFFICIENT SKIPPING — non-Flow types skip without overhead
 # ═══════════════════════════════════════════════════════════════════════════════
