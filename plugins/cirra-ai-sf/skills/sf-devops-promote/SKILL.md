@@ -2,7 +2,7 @@
 name: sf-devops-promote
 plugin: cirra-ai-sf
 metadata:
-  version: 1.0.2
+  version: 1.0.3
 argument-hint: '[discover|promote|advance|status] {work-item|stage|components} ...'
 description: >
   Salesforce DevOps Center (Lifecycle Center) promotion expert. Use whenever the user wants to move
@@ -35,8 +35,8 @@ Components are registered only when the work item is **synced** with `devops_wri
 `sync_work_item`. Nothing else watches the repository.
 
 - Sync after every push to the work item branch, and again after its change request is merged.
-- Verify every sync with `soql_query`. The sync's `hasUpdates` flag can answer `false` on the call
-  that ingested the commit.
+- Verify every sync with `soql_query`. The sync's `result.hasUpdates` flag can answer `false` on the
+  call that ingested the commit.
 - Never set `WorkItem.Status` to `READY_TO_PROMOTE` or `PROMOTED` by hand. The tools refuse it, and
   a work item set ready by hand is promoted with nothing in it.
 
@@ -101,17 +101,17 @@ Reads (`devops_read`, `soql_query`, `metadata_list`, `metadata_read`) need no ap
 
 ## The tools
 
-| Tool            | Operation                 | Required                                     | Optional                                                 |
-| --------------- | ------------------------- | -------------------------------------------- | -------------------------------------------------------- |
-| `devops_read`   | `get_pipeline`            | `pipelineId`                                 | —                                                        |
-| `devops_read`   | `get_work_item`           | `projectId`, `workItemId`                    | —                                                        |
-| `devops_write`  | `create_work_item`        | `projectId`, `subject`                       | `description`                                            |
-| `devops_write`  | `update_work_item_status` | `projectId`, `workItemId`, `status`          | —                                                        |
-| `devops_write`  | `sync_work_item`          | `projectId`, `workItemId`                    | —                                                        |
-| `devops_write`  | `open_review`             | `workItemId`                                 | —                                                        |
-| `devops_write`  | `validate_promotion`      | `pipelineId`, `targetStageId`, `workItemIds` | —                                                        |
-| `devops_write`  | `promote`                 | `pipelineId`, `targetStageId`, `workItemIds` | `testLevel`, `runTests`, `isCheckDeploy`, `isFullDeploy` |
-| `metadata_read` | (no operation)            | `type`, `fullNames`                          | `format` (`source` for DX source files)                  |
+| Tool            | Operation                 | Required                                     | Optional                                |
+| --------------- | ------------------------- | -------------------------------------------- | --------------------------------------- |
+| `devops_read`   | `get_pipeline`            | `pipelineId`                                 | —                                       |
+| `devops_read`   | `get_work_item`           | `projectId`, `workItemId`                    | —                                       |
+| `devops_write`  | `create_work_item`        | `projectId`, `subject`                       | `description`                           |
+| `devops_write`  | `update_work_item_status` | `projectId`, `workItemId`, `status`          | —                                       |
+| `devops_write`  | `sync_work_item`          | `projectId`, `workItemId`                    | —                                       |
+| `devops_write`  | `open_review`             | `workItemId`                                 | —                                       |
+| `devops_write`  | `validate_promotion`      | `pipelineId`, `targetStageId`, `workItemIds` | —                                       |
+| `devops_write`  | `promote`                 | `pipelineId`, `targetStageId`, `workItemIds` | `testLevel`, `runTests`, `isFullDeploy` |
+| `metadata_read` | (no operation)            | `type`, `fullNames`                          | `format` (`source` for DX source files) |
 
 Every call also takes the `context_handle` from `cirra_ai_init`. The complete signatures are in
 [references/cirra-mcp-tools.md](references/cirra-mcp-tools.md).
@@ -290,15 +290,18 @@ appear, report it.
 - `testLevel` defaults to `Default`. `runTests` names Apex test classes for a level that runs
   specified tests.
 - Do not pass `isCheckDeploy`. Lifecycle Center does not support validate-only deployment
-  ([DevopsEnvDeployment](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_devopsenvdeployment.htm)).
-- `validate_promotion` checks a promotion without starting it. Read `success`, `errorType` and
-  `errorDetails`: `success: false` is a finding to report, not a failed call. For a work item whose
-  change request was merged outside Salesforce it answers
+  ([DevopsEnvDeployment](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_devopsenvdeployment.htm)),
+  so every `promote` deploys. To check a promotion without starting it, use `validate_promotion`.
+- `validate_promotion` checks a promotion without starting it. Read `result.success`,
+  `result.errorType` and `result.errorDetails`: `result.success: false` is a finding to report, not
+  a failed call. The reply's own top-level `success` stays `true` whenever Salesforce answers. For
+  a work item whose change request was merged outside Salesforce it answers
   `CHANGE_REQUEST_VALIDATION: ALREADY_MERGED`. That is expected: skip `validate_promotion` for such
   a work item and call `promote` directly.
-- `promote` answers `{status: "SUBMITTED", requestId, promotedWorkitemIds}`: the deployment has
-  started, not finished. Poll the latest `DevopsEnvDeployment` (`Id`, `Name`, `Status`,
-  `DeploymentIdentifier`, `CreatedDate`, ordered by `CreatedDate DESC`) until `Status` is
+- `promote` answers with `result.status` `SUBMITTED`, `result.requestId` and
+  `result.promotedWorkitemIds`: the deployment has started, not finished. Poll the latest
+  `DevopsEnvDeployment` (`Id`, `Name`, `Status`, `DeploymentIdentifier`, `CreatedDate`, ordered
+  by `CreatedDate DESC`) until `Status` is
   `SUCCESS` or `ERROR`. On `ERROR`, read `DevopsActivityLog.RequestInfoErrorDetails`, which names
   the missing component.
 - Promotion to the last stage closes the work item.
@@ -425,7 +428,7 @@ and full details, and `references/mcp-pagination.md` for handling large MCP resp
 - Squash or rebase the change request.
 - Delete work item branches; DevOps Center archives them itself (`~WI-00000n`).
 - Use `metadata_read` JSON as file content.
-- Trust the sync's `hasUpdates` flag.
+- Trust the sync's `result.hasUpdates` flag.
 
 To change a work item's `Subject`, `Description` or `AssignedToId`, use `sobject_dml` update on
 `WorkItem`; it needs the same DevOps access.
