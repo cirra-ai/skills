@@ -69,6 +69,7 @@ jobs:
           TEST_CHECKS: |
             lint
             test
+          MAJORS: merge
           READ_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 -I .github/scripts/dependabot_merge.py
