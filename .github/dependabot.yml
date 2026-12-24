@@ -4,3 +4,6 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Wait a week after a release. These merge without a person looking.
+    cooldown:
+      default-days: 7
