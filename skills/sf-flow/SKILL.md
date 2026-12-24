@@ -414,7 +414,7 @@ metadata_read(
    request via metadata_update on FlowDefinition (Step 7)
 ```
 
-**Scoring**: 110 points across 6 categories. CRITICAL/HIGH issues block; a score below 88 (80%) is a hard stop unless the user explicitly accepts it. Trivial flows (single-step automations, test/throwaway flows) are exempt from the minimum threshold — score them for informational purposes but do not block deployment. Guardrail anti-pattern checks (DML in loops, missing fault paths) still apply regardless of complexity.
+**Scoring**: 110 points across 6 categories. CRITICAL/HIGH issues block; a score below 88 (80%) is a hard stop unless the user explicitly accepts it. Trivial flows (single-step automations, test/throwaway flows) are exempt from the minimum threshold — score them for informational purposes but do not block deployment. Guardrail anti-pattern checks (DML in loops, missing fault paths outside before-save flows) still apply regardless of complexity.
 
 ---
 
@@ -738,7 +738,7 @@ tooling_api_query(
 **Validation (STRICT MODE)**:
 
 - **BLOCK**: Invalid structure, missing required fields (apiVersion/label/processType/status), broken refs, DML in loops
-- **WARN**: Property ordering, deprecated properties, non-zero coords, missing fault paths, unused vars, naming violations
+- **WARN**: Property ordering, deprecated properties, non-zero coords, missing fault paths (except before-save), unused vars, naming violations
 - **ADVISORY** (score only, non-blocking): API version below current (<67.0, −5 points) — older flows are still accepted
 
 **New v2.0.0 Validations**:
@@ -962,10 +962,12 @@ fix it before activation.
 
 1. **What happens if an external action fails?** (email server down, callout
    timeout, platform event subscriber rejecting, custom notification fails
-   to deliver.) → `faultConnector` on every `actionCalls` element.
+   to deliver.) → `faultConnector` on every `actionCalls` element. A
+   before-save flow has no `actionCalls` and gets no `faultConnector`.
 
 2. **What happens if a referenced record doesn't exist or the user lacks
-   access?** → null check on every `recordLookups`, plus `faultConnector`.
+   access?** → null check on every `recordLookups`. Outside a before-save
+   flow, also add `faultConnector`.
 
 3. **What happens if the flow re-fires on the same record?** Edits, rollups,
    trigger order can re-fire your flow on records it already processed. →
@@ -1195,7 +1197,7 @@ screens → start → status → subflows → textTemplates → variables → wa
 ## Common Error Patterns
 
 **DML in Loop**: Collect records in collection variable → Single DML after loop
-**Missing Fault Path**: Add fault connector from DML → error handling → log/display
+**Missing Fault Path**: Add fault connector from DML → error handling → log/display (not in a before-save flow)
 **Self-Referencing Fault**: Error "element cannot be connected to itself" → Route fault connector to DIFFERENT element
 **Element Duplicated**: Error "Element X is duplicated" → Group ALL elements of same type together
 **Field Not Found**: Verify field exists, deploy field first if missing
