@@ -900,7 +900,7 @@ Implement comprehensive error handling at three levels:
 **When**: On every DML element (Create, Update, Delete)
 **What to Do**:
 
-- Add fault paths to ALL DML elements
+- Add fault paths to ALL DML elements (not in a before-save flow)
 - Capture `{!$Flow.FaultMessage}` for context
 - Include record IDs and operation type in error messages
 
@@ -1340,7 +1340,7 @@ original end date is null (new contracts)."
 
 ### Error Handling & DML
 
-- [ ] Add fault paths to all DML operations
+- [ ] Add fault paths to all DML operations (a before-save flow has none)
 - [ ] Implement rollback for multi-step DML
 - [ ] Capture `$Flow.FaultMessage` in error handlers
 
