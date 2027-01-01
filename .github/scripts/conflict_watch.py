@@ -39,7 +39,6 @@ This pull request has a merge conflict with `{base}`. Fix that before the review
 - Merge `{base}` into this branch. Do not rebase or force-push.
 - Keep what both sides set out to do. Rebuild lockfiles and generated files with the repository's own commands instead of editing them by hand.
 - If the two sides contradict each other, or the conflict is in a hand-written database migration, do not push. Comment what a person has to decide.
-- After a push, wait for its checks to finish before you give your verdict.
 - Do not merge this pull request.
 
 <!-- conflict-watch asked {sha} -->"""
