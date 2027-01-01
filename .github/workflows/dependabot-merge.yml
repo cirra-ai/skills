@@ -1,75 +1,37 @@
-# Approve and merge Dependabot pull requests as soon as every check has passed,
-# one at a time, then start the checks of the next one. What merges and what
-# stays open: the docstrings in .github/scripts/dependabot_merge.py.
+# Merge Dependabot's pull requests once their checks pass, with nobody looking.
 #
-# Only reports until the variable DEPENDABOT_MERGE_APP_CLIENT_ID is set. Delete
-# it to go back to that.
+# This approves the pull request and turns on GitHub's auto-merge. GitHub then
+# merges it when the branch rules are met (`lint`, `test`, CodeQL, up to date
+# with main) and leaves it open when they are not. It needs no secret: the
+# built-in token is enough, and no code from the pull request runs here.
+# https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/automate-dependabot-with-actions
 #
-# These events run this file from the default branch with this repository's
-# secrets, never code from the pull request.
+# Needs two repository settings: "Allow auto-merge" (General), and "Allow
+# GitHub Actions to create and approve pull requests" (Actions > General).
 
 name: Merge Dependabot PRs
 
 on:
-  # The checks GitHub Actions runs.
-  workflow_run:
-    workflows: ['CI', 'CodeQL', 'Build & Publish']
-    types: [completed]
-    branches: ['dependabot/**']
-  # The checks other apps run.
-  check_suite:
-    types: [completed]
-  # A merge leaves the open ones without its commit.
-  push:
+  pull_request:
     branches: [main]
-  # In case an event was missed.
-  schedule:
-    - cron: '56 */6 * * *'
-  workflow_dispatch:
+    types: [opened, reopened]
 
-permissions: {}
-
-# A run for a check on another branch does nothing. It gets a group of its own
-# so it cannot push a waiting run out of the queue.
-concurrency:
-  group: dependabot-merge${{ github.event_name == 'check_suite' && !startsWith(github.event.check_suite.head_branch, 'dependabot/') && format('-{0}', github.run_id) || '' }}
-  cancel-in-progress: false
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
   merge:
-    name: Merge Dependabot PRs
-    if: github.event_name != 'check_suite' || startsWith(github.event.check_suite.head_branch, 'dependabot/')
+    # The second test keeps a pull request someone else reopened waiting for a
+    # person.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-      checks: read
-      statuses: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      - name: Approve
+        run: gh pr review --approve --body "Approved automatically as a standard dependency update." "$PR_URL"
 
-      # A push or merge made with the job's own token starts no workflows.
-      - name: Make a token for this repository
-        id: app
-        if: vars.DEPENDABOT_MERGE_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-workflows: write
-
-      - name: Merge what passes
-        env:
-          BASE_BRANCH: main
-          TEST_CHECKS: |
-            lint
-            test
-          MAJORS: merge
-          READ_TOKEN: ${{ github.token }}
-          APP_TOKEN: ${{ steps.app.outputs.token }}
-        run: python3 -I .github/scripts/dependabot_merge.py
+      - name: Turn on auto-merge
+        run: gh pr merge --auto --squash "$PR_URL"
