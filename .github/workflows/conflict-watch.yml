@@ -1,0 +1,46 @@
+# Ask Cursor to fix, then review, each ready pull request that gets a merge
+# conflict when something else merges first. It only comments. What it does and
+# what it leaves alone: .github/scripts/conflict_watch.py.
+#
+# It never checks out a pull request's code.
+
+name: Conflict watch
+
+on:
+  # GitHub sends no event for a conflict, so look whenever the base moves.
+  push:
+    branches: [main]
+  # To look again at what was still being worked on.
+  schedule:
+    - cron: '53 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: conflict-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Look for merge conflicts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+    steps:
+      # The script comes from main, never from a pull request.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Look for conflicts
+        env:
+          BASE_BRANCH: main
+          READ_TOKEN: ${{ github.token }}
+          # Cursor ignores comments by apps, so a person's token asks.
+          ASK_TOKEN: ${{ secrets.WORKFLOW_PAT_PUBLIC }}
+        run: python3 -I .github/scripts/conflict_watch.py
