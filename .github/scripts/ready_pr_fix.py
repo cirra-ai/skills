@@ -23,7 +23,10 @@ import urllib.request
 from datetime import UTC, datetime
 
 CURSOR = "cursor[bot]"
-CURSOR_CHECK = "Cursor Automation"
+# "Cursor Automation: Review PR", and "Cursor Bugbot" where that runs too.
+CURSOR_CHECK = "Cursor"
+# How Cursor and Claude mark a thread that only a person can settle.
+FOR_A_PERSON = "**Needs a person**"
 HOLD_LABELS = {"hold", "do-not-merge"}
 # Releases, hotfixes and merge-backs carry history that a person handles.
 SKIP_HEADS = re.compile(r"^(deploy|release|hotfix|merge)/")
@@ -47,7 +50,7 @@ Other sessions: leave this branch alone until it is done.
 
 AGAIN = "Answer there, then set this to draft and mark it ready again. Claude starts over with your answer."
 
-STUCK = """@{owner} this pull request needs you. Claude was asked to fix {what} and it is not solved. If it could not decide, its comment above or the open review thread says what the choice is. {again}
+STUCK = """@{owner} this pull request needs you. Claude could not settle {what} without you. The open review threads say what the choice is. {again}
 
 <!-- ready-pr-fix stuck {reason} {sha} -->"""
 
@@ -56,7 +59,7 @@ ROUNDS = """@{owner} this pull request needs you. Cursor still has open findings
 <!-- ready-pr-fix stuck {reason} {sha} -->"""
 
 THREADS = """query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){
-reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login}}}}}}}}"""
+reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{body author{login}}}}}}}}"""
 
 
 class GitHubError(Exception):
@@ -159,12 +162,14 @@ def notes(comments):
     return found
 
 
-def decide(reason, sha, past, ready_since, now):
+def decide(reason, sha, past, ready_since, now, person=False):
     """(action, why). Actions: start, stuck, rounds, wait."""
     mine = [n for n in past if n[1] == reason]
     here = [n for n in mine if n[2] == sha and n[3] >= ready_since]
     if any(n[0] == "stuck" for n in here):
         return "wait", "it needs a person"
+    if person:
+        return "stuck", "what is left needs a person"
     started = [n for n in here if n[0] == "started"]
     if started:
         if minutes_since(started[-1][3], now) < STUCK_MINUTES:
@@ -195,6 +200,7 @@ class Fixer:
         raise GitHubError("GitHub did not say whether it conflicts")
 
     def open_findings(self, number):
+        """First comments of the open threads by Cursor, or marked for a person."""
         owner, name = self.repo.split("/")
         data = gh(
             "graphql",
@@ -203,32 +209,34 @@ class Fixer:
             {"query": THREADS, "variables": {"o": owner, "n": name, "p": number}},
         )
         threads = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+        first = [t["comments"]["nodes"][0] for t in threads if not t["isResolved"]]
         # GraphQL gives an app's login without the [bot] that REST adds.
-        return any(
-            not t["isResolved"]
-            and ((t["comments"]["nodes"] or [{}])[0].get("author") or {}).get("login")
-            in (CURSOR, "cursor")
-            for t in threads
-        )
+        return [
+            c["body"]
+            for c in first
+            if (c["author"] or {}).get("login") in (CURSOR, "cursor") or FOR_A_PERSON in c["body"]
+        ]
 
     def state(self, number):
-        """(pull request, reason), with reason None when nothing needs a fix."""
+        """(pull request, reason, whether only a person can settle it)."""
         pr = self.mergeable(number)
         if pr["state"] != "open" or out_of_scope(pr, self.repo):
-            return pr, None
+            return pr, None, False
         runs = gh(f"{self.api}/commits/{pr['head']['sha']}/check-runs?per_page=100", self.token)[
             "check_runs"
         ]
         if any(r["name"].startswith(CURSOR_CHECK) and r["status"] != "completed" for r in runs):
             self.rows[number] = (pr["title"], "Cursor is reviewing it")
-            return pr, None
+            return pr, None, False
         if pr["mergeable"] is False:
-            return pr, "conflict"
-        return pr, "findings" if self.open_findings(number) else None
+            return pr, "conflict", False
+        findings = self.open_findings(number)
+        person = all(FOR_A_PERSON in text for text in findings)
+        return pr, "findings" if findings else None, person
 
     def look_at(self, number, act):
         """Returns True when Claude should start on it. Starts it when `act` is set."""
-        pr, reason = self.state(number)
+        pr, reason, person = self.state(number)
         if not reason:
             return False
         sha = pr["head"]["sha"]
@@ -236,7 +244,7 @@ class Fixer:
         events = gh_all(f"{self.api}/issues/{number}/events", self.token)
         ready = [e["created_at"] for e in events if e["event"] == "ready_for_review"]
         ready_since = ready[-1] if ready else pr["created_at"]
-        action, why = decide(reason, sha, past, ready_since, datetime.now(UTC))
+        action, why = decide(reason, sha, past, ready_since, datetime.now(UTC), person)
         values = {
             "reason": reason,
             "sha": sha,
