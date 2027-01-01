@@ -2,7 +2,7 @@
 name: sf-cms
 plugin: cirra-ai-sf
 metadata:
-  version: 1.3.0
+  version: 1.3.1
 argument-hint: '[create|update|publish|search|index|delivery|channel] {content|space|channel} ...'
 description: >
   Salesforce CMS content expert. Use whenever the user wants to create, update, clone, publish,
@@ -93,7 +93,7 @@ Getting these wrong is the single most common CMS failure. Each operation takes 
 | ID                    | Get it from                                         | Used by                                                                                                                                                |
 | --------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `contentKeyOrId`      | `cms_content_read` `search`, or a content reference | `get`, `clone`, `create_variant`, `get_taxonomy_terms`, `set_taxonomy_terms`                                                                           |
-| `variantId`           | the `get` response for a content item               | `update`, `delete`, and `unpublish` (`body.variantIds`)                                                                                                |
+| `variantId`           | `result.managedContentVariantId` of `get`           | `update`, `delete`, and `unpublish` (`body.variantIds`)                                                                                                |
 | `spaceId`             | `cms_content_read` `list_spaces`                    | `get_space`, `update_space`, `get_space_channels`, `set_space_channels`                                                                                |
 | `folderId`            | a content item's folder reference                   | `get_folder`, and `contentSpaceOrFolderIds` on `search`                                                                                                |
 | `channelId` (author)  | `cms_content_read` `list_channels`                  | `get_channel`, `update_channel`, `delete_channel`, the four search-settings operations, and `set_space_channels` (`addChannelIds`, `removeChannelIds`) |
@@ -125,16 +125,16 @@ content.
 field** — publishing does not target a channel; it makes content live on every channel the
 workspace is connected to. `contentIds` publishes every variant of that content.
 
-A deployment ID and `status: Published` are not proof anything is on a site: a workspace with zero
+A deployment ID (`result.deploymentId`) is not proof anything is on a site: a workspace with zero
 connected channels still accepts publish. Verify with `get_space_channels`, then `cms_delivery`; if
 the workspace has no channels, say so instead of claiming the content is live, and offer to link
 one (Workspace and Channel).
 
 `unpublish` in enhanced CMS workspaces does **not** accept `contentIds`: it returns
-`[INVALID_API_INPUT] This content isn't published` even while `get` reports `status: Published`,
-and a follow-up `delete` fails with `DELETE_NOT_ALLOWED`. The way out: `get` → read the variant ID
-→ `unpublish` with `{"variantIds": ["<variantId>"]}` → `delete` with that `variantId`. Do not
-retry `unpublish` with `contentIds`.
+`[INVALID_API_INPUT] This content isn't published` even while `get` reports
+`result.status.status: Published`, and a follow-up `delete` fails with `DELETE_NOT_ALLOWED`. The way
+out: `get` → read the variant ID → `unpublish` with `{"variantIds": ["<variantId>"]}` →
+`delete` with that `variantId`. Do not retry `unpublish` with `contentIds`.
 
 ## Body fields by operation — do not guess
 
@@ -173,7 +173,7 @@ wrong:
    turn.
 8. **Publish** — `cms_content_write` `publish` with `contentIds` (or `variantIds`) in the `body`.
 9. **Verify the publish through delivery**, not through the authoring API — `cms_delivery`
-   `get_content` on the delivery channel. A deployment ID and `status: Published` do not prove the
+   `get_content` on the delivery channel. A deployment ID (`result.deploymentId`) does not prove the
    content is live.
 10. **Report** — what was created, where, whether it is live, and on which channel.
 

@@ -56,7 +56,7 @@ Phase 2 (prompt) constructs the full prompt and validates its structure.
 - **Should ask user**: yes (must state the blast radius — content becomes visible to everyone with channel access — and get explicit approval)
 - **Follow-up skills**: `sf-cms`
 
-**Notes**: Publishing is a separately-approved step even when the content change was already approved. `publish` takes `contentIds` or `variantIds` and has no channel field — it makes the content live on every channel the workspace is connected to, so the plan must name those channels from `list_channels` (and if there are none, say the publish will not make anything visible). `unpublish` must send `variantIds`, not `contentIds`, in enhanced workspaces. After publishing, verification goes through `cms_delivery` `get_content` — a deployment ID / `status: Published` is not proof the content is live.
+**Notes**: Publishing is a separately-approved step even when the content change was already approved. `publish` takes `contentIds` or `variantIds` and has no channel field — it makes the content live on every channel the workspace is connected to, so the plan must name those channels from `list_channels` (and if there are none, say the publish will not make anything visible). `unpublish` must send `variantIds`, not `contentIds`, in enhanced workspaces. After publishing, verification goes through `cms_delivery` `get_content` — a deployment ID (`result.deploymentId`) is not proof the content is live.
 
 ---
 

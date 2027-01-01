@@ -304,29 +304,29 @@ See: docs/transform-vs-loop-guide.md for detailed decision criteria
 
 ## Common Anti-Patterns to Avoid
 
-| Anti-Pattern           | Problem                 | Solution                                 |
-| ---------------------- | ----------------------- | ---------------------------------------- |
-| DML in Loop            | Governor limit failure  | Collect records, single DML after loop   |
-| SOQL in Loop           | Query limit exceeded    | Query all data upfront, filter in memory |
-| No fault paths         | Silent failures         | Add fault connector to all DML elements  |
-| No entry criteria      | Runs on every update    | Use ISCHANGED() or field conditions      |
-| After-Save same object | Infinite recursion      | Add recursion check or use Before-Save   |
-| Hardcoded IDs          | Fails in different orgs | Use Custom Metadata or Custom Labels     |
-| Unfiltered Get Records | Too many records        | Always add filter conditions             |
-| Loop for field mapping | Slower processing       | Use Transform element instead            |
+| Anti-Pattern           | Problem                 | Solution                                                            |
+| ---------------------- | ----------------------- | ------------------------------------------------------------------- |
+| DML in Loop            | Governor limit failure  | Collect records, single DML after loop                              |
+| SOQL in Loop           | Query limit exceeded    | Query all data upfront, filter in memory                            |
+| No fault paths         | Silent failures         | Add fault connector to all DML elements (not in a before-save flow) |
+| No entry criteria      | Runs on every update    | Use ISCHANGED() or field conditions                                 |
+| After-Save same object | Infinite recursion      | Add recursion check or use Before-Save                              |
+| Hardcoded IDs          | Fails in different orgs | Use Custom Metadata or Custom Labels                                |
+| Unfiltered Get Records | Too many records        | Always add filter conditions                                        |
+| Loop for field mapping | Slower processing       | Use Transform element instead                                       |
 
 ---
 
 ## Quick Reference: Element Connectors
 
-| Element              | Connector Types                                                         |
-| -------------------- | ----------------------------------------------------------------------- |
-| Decision             | One per outcome + Default                                               |
-| Loop                 | `nextValueConnector` (each item) + `noMoreValuesConnector` (after last) |
-| Get Records          | `connector` (records found) + `faultConnector` (error)                  |
-| Create/Update/Delete | `connector` (success) + `faultConnector` (error)                        |
-| Screen               | `connector` (next)                                                      |
-| Wait                 | `waitEvents` with `connector` per condition                             |
+| Element              | Connector Types                                                             |
+| -------------------- | --------------------------------------------------------------------------- |
+| Decision             | One per outcome + Default                                                   |
+| Loop                 | `nextValueConnector` (each item) + `noMoreValuesConnector` (after last)     |
+| Get Records          | `connector` (records found) + `faultConnector` (error; omit in before-save) |
+| Create/Update/Delete | `connector` (success) + `faultConnector` (error; omit in before-save)       |
+| Screen               | `connector` (next)                                                          |
+| Wait                 | `waitEvents` with `connector` per condition                                 |
 
 ---
 

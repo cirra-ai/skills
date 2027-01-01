@@ -50,7 +50,7 @@ This checklist ensures that Salesforce Flows meet enterprise governance standard
 
 #### Error Handling
 
-- [ ] **All DML operations have fault paths** connected
+- [ ] **All DML operations have fault paths** connected (a before-save flow has none)
 - [ ] **Fault paths connect to error logging** (Sub_LogError or custom)
 - [ ] **Error messages are descriptive** (help with troubleshooting)
 - [ ] **Critical failures stop execution** (fail-fast pattern)
@@ -246,7 +246,7 @@ Approver: [Who approved this exception?]
 ✅ **Top 5 Critical Items**:
 
 1. No DML inside loops
-2. All DML operations have fault paths
+2. All DML operations have fault paths (a before-save flow has none)
 3. Tested with 200+ records (bulk testing)
 4. Security testing with Standard User profile
 5. Deployment plan and rollback documented

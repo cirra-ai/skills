@@ -762,14 +762,16 @@ class EnhancedFlowValidator:
                         }
                     )
 
-        # Fault paths on every fallible element (kept for non-after-save flows;
+        # Fault paths on every fallible element (kept for flows that are neither
+        # before-save nor after-save. A before-save flow is save-gating by
+        # definition: its faults are meant to propagate, see SKILL.md;
         # after-save flows are covered more comprehensively by the save-blocking
         # check above). Any element that performs DML, queries, callouts, or
         # invokes external/Apex code can fault at runtime and needs a
         # faultConnector. Routing the fault to a no-op terminal is acceptable;
         # routing to the success path is not (it hides failures).
         trigger_type = self._get_trigger_type()
-        if trigger_type != "RecordAfterSave":
+        if trigger_type not in ("RecordAfterSave", "RecordBeforeSave"):
             missing_faults = self._fallible_elements_missing_fault()
             if missing_faults:
                 missing = len(missing_faults)
@@ -818,7 +820,8 @@ class EnhancedFlowValidator:
         # Error logging (10 points)
         has_error_logging = self._has_error_logging()
         dml_count = self._count_dml_operations()
-        if dml_count > 0 and not has_error_logging:
+        # The logging advice puts a subflow in a fault path, which a before-save flow has none of.
+        if dml_count > 0 and not has_error_logging and trigger_type != "RecordBeforeSave":
             score -= 10
             advisory.append(
                 {
@@ -1103,7 +1106,8 @@ class EnhancedFlowValidator:
     def _fallible_elements_missing_fault(self) -> list[dict]:
         """Return fallible elements that have no faultConnector.
 
-        Used by the general fault-path rule for non-RecordAfterSave flows.
+        Used by the general fault-path rule for flows that are neither before-save
+        nor after-save. RecordBeforeSave flows are exempt: their faults propagate.
         RecordAfterSave flows go through _check_save_blocking_risk() which
         applies stricter severity (HIGH) and respects the save-gating opt-out.
         """

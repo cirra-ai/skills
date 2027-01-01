@@ -438,6 +438,13 @@ class TestSaveBlockingDetection:
         warns = _warning_messages(r)
         assert not any("save-blocking" in m.lower() for m in crits + warns)
 
+    def test_before_save_lookup_and_update_need_no_fault_connector(self):
+        """A before-save flow with Get Records and an update of the triggering record
+        is not told to add a faultConnector: its faults are meant to propagate."""
+        r = _validate("before_save_no_fault.flow-meta.xml")
+        messages = _critical_messages(r) + _warning_messages(r)
+        assert not any("fault" in m.lower() for m in messages), messages
+
     def test_screen_flow_skipped(self):
         """Screen flows have no originating record save to block."""
         r = _validate("screen_flow_simple.flow-meta.xml")

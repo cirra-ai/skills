@@ -52,7 +52,7 @@ The skill generates:
 
 - Complete Flow XML metadata
 - Proper element naming with alphabetical ordering
-- Entry conditions and fault connectors
+- Entry conditions and fault connectors (a before-save flow has none)
 
 ## Scoring System (110 Points)
 
@@ -197,12 +197,12 @@ the agent is expected to read the message and choose to stop before calling
 the deployment tool. If you need hard blocking, fork the hook to return
 `deny`/`ask` when CRITICAL/HIGH issues are present.
 
-| Result                                                   | Context the hook adds               |
-| -------------------------------------------------------- | ----------------------------------- |
-| Critical/High issues (DML in loops, missing fault paths) | A 🚨 critical-issue context message |
-| Score < 80% (< 88/110)                                   | A ⚠️ advisory context message       |
-| Pass                                                     | A ✅ score-summary context message  |
-| Non-Flow type (ApexClass, CustomObject, etc.)            | None: the hook prints nothing       |
+| Result                                                                       | Context the hook adds               |
+| ---------------------------------------------------------------------------- | ----------------------------------- |
+| Critical/High issues (DML in loops, missing fault paths outside before-save) | A 🚨 critical-issue context message |
+| Score < 80% (< 88/110)                                                       | A ⚠️ advisory context message       |
+| Pass                                                                         | A ✅ score-summary context message  |
+| Non-Flow type (ApexClass, CustomObject, etc.)                                | None: the hook prints nothing       |
 
 #### Hook 2: `post-tool-validate.py` — post-write (advisory, not wired by default)
 

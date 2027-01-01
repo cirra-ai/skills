@@ -197,7 +197,8 @@ def _basic_flow_check(body: str, full_name: str) -> dict[str, Any]:
     # waits, Apex plugin calls). A missing faultConnector on any of these can
     # silently swallow failures (screen/autolaunched flows) or block the
     # originating save (record-triggered flows). Severity HIGH so the hook
-    # surfaces it prominently.
+    # surfaces it prominently. Before-save flows are exempt, as in
+    # EnhancedFlowValidator: they are save-gating, so faults propagate.
     fallible_tags = (
         "<actionCalls>",
         "<recordCreates>",
@@ -210,7 +211,8 @@ def _basic_flow_check(body: str, full_name: str) -> dict[str, Any]:
     )
     fallible_count = sum(body.count(tag) for tag in fallible_tags)
     fault_count = body.count("<faultConnector>")
-    if fallible_count > 0 and fault_count < fallible_count:
+    is_before_save = "<triggerType>RecordBeforeSave</triggerType>" in body
+    if not is_before_save and fallible_count > 0 and fault_count < fallible_count:
         missing = fallible_count - fault_count
         issues.append({
             "severity": "HIGH",
