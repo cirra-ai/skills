@@ -1,0 +1,56 @@
+# Start Claude on each ready pull request that conflicts with main or has an
+# open finding of Cursor's review. How it works and what it leaves alone:
+# .github/scripts/ready_pr_fix.py.
+#
+# Only reports until the organization variable CLAUDE_FIX_URL and the secret
+# CLAUDE_FIX_TOKEN exist. Delete either to go back to that.
+#
+# These events run this file from the default branch. It never checks out a
+# pull request's code, and never approves or merges.
+
+name: Fix ready PRs
+
+on:
+  # GitHub sends no event for a conflict, so look whenever the base moves.
+  push:
+    branches: [main]
+  # A run of Cursor ended: there may be findings, or a conflict it stopped at.
+  check_suite:
+    types: [completed]
+  # In case an event was missed.
+  schedule:
+    - cron: '53 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# The checks of other apps do nothing here. They get a group of their own so
+# they cannot push a waiting run out of the queue.
+concurrency:
+  group: fix-ready-prs${{ github.event_name == 'check_suite' && github.event.check_suite.app.slug != 'cursor' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    name: Start Claude where a fix is needed
+    if: github.event_name != 'check_suite' || github.event.check_suite.app.slug == 'cursor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+    steps:
+      # The script comes from main, never from a pull request.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Look for what needs a fix
+        env:
+          BASE_BRANCH: main
+          CLAUDE_FIX_URL: ${{ vars.CLAUDE_FIX_URL }}
+          CLAUDE_FIX_TOKEN: ${{ secrets.CLAUDE_FIX_TOKEN }}
+          READ_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/ready_pr_fix.py
