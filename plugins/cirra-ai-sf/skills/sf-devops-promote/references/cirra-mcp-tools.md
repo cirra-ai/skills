@@ -85,16 +85,16 @@ Finds Apex, Flows and other Tooling records that reference a string. Data SOSL
 
 ### `bulk_query` — Bulk API 2.0 query job
 
-| Parameter     | Required          | Notes                                                                        |
-| ------------- | ----------------- | ---------------------------------------------------------------------------- |
-| `sObject`     | to start a job    |                                                                              |
-| `fields`      | to start a job    | Child-to-parent fields allowed; no subqueries or aggregates                  |
-| `whereClause` | no                | Omit to export every row                                                     |
-| `orderBy`     | no                | Disables PK chunking; avoid for large extracts                               |
-| `limit`       | no                | Also disables PK chunking; omit for bulk extracts                            |
-| `queryAll`    | no                | Include deleted and archived rows                                            |
-| `jobId`       | to wait           | Pass back the id returned when the job was still running after the 90 s wait |
-| `locator`     | for the next part | With `jobId`: the `nextLocator` of the previous reply                        |
+| Parameter     | Required          | Notes                                                                                                            |
+| ------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `sObject`     | to start a job    |                                                                                                                  |
+| `fields`      | to start a job    | Child-to-parent fields allowed; no subqueries or aggregates                                                      |
+| `whereClause` | no                | Omit to export every row                                                                                         |
+| `orderBy`     | no                | Disables PK chunking; avoid for large extracts                                                                   |
+| `limit`       | no                | Also disables PK chunking; omit for bulk extracts                                                                |
+| `queryAll`    | no                | Include deleted and archived rows                                                                                |
+| `jobId`       | to wait           | Pass back the id returned when the job was still running after the 90 s wait. To cancel the job, use `job_abort` |
+| `locator`     | for the next part | With `jobId`: the `nextLocator` of the previous reply                                                            |
 
 Not supported: `GROUP BY`, aggregates, `OFFSET`, `TYPEOF`, parent-to-child
 subqueries.
@@ -141,18 +141,17 @@ convert.
 
 ### `bulk_dml` — Bulk API 2.0 ingest job
 
-| Parameter         | Required                   | Notes                                                                                                                                          |
-| ----------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operation`       | to start a job             | `insert`, `update`, `upsert`, `delete`, `hardDelete` (needs the Bulk API Hard Delete permission). Ask for approval first                       |
-| `sObject`         | to start a job             |                                                                                                                                                |
-| `records`         | no                         | Inline rows. Omit `records` and `recordIds` to open a job the user fills by uploading a CSV from chat (the file never passes through the LLM)  |
-| `recordIds`       | delete/hardDelete          | Takes precedence over `records`                                                                                                                |
-| `externalIdField` | upsert                     |                                                                                                                                                |
-| `whereClause`     | update by filter           | `update` only. A SOQL condition without `WHERE`, `ORDER BY` or `LIMIT`. Requires `set`                                                         |
-| `set`             | update by filter           | Field API names and the values (string, number, boolean or `null`) written to every matching record. Cannot include `Id`                       |
-| `expectedCount`   | to run an update by filter | The count the preview reported and the user approved. Without it the call is a preview and writes nothing                                      |
-| `jobId`           | to wait or abort           | A Salesforce job id, a CSV upload handle (`bih_...`), or an update job (`buw_...`). Returned when the job is still running after the 90 s wait |
-| `abort`           | no                         | With `jobId`. For an update job it stops sending; changes already made stay                                                                    |
+| Parameter         | Required                   | Notes                                                                                                                                                                              |
+| ----------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operation`       | to start a job             | `insert`, `update`, `upsert`, `delete`, `hardDelete` (needs the Bulk API Hard Delete permission). Ask for approval first                                                           |
+| `sObject`         | to start a job             |                                                                                                                                                                                    |
+| `records`         | no                         | Inline rows. Omit `records` and `recordIds` to open a job the user fills by uploading a CSV from chat (the file never passes through the LLM)                                      |
+| `recordIds`       | delete/hardDelete          | Takes precedence over `records`                                                                                                                                                    |
+| `externalIdField` | upsert                     |                                                                                                                                                                                    |
+| `whereClause`     | update by filter           | `update` only. A SOQL condition without `WHERE`, `ORDER BY` or `LIMIT`. Requires `set`                                                                                             |
+| `set`             | update by filter           | Field API names and the values (string, number, boolean or `null`) written to every matching record. Cannot include `Id`                                                           |
+| `expectedCount`   | to run an update by filter | The count the preview reported and the user approved. Without it the call is a preview and writes nothing                                                                          |
+| `jobId`           | to wait                    | A Salesforce job id, a CSV upload handle (`bih_...`), or an update job (`buw_...`). Returned when the job is still running after the 90 s wait. To cancel the job, use `job_abort` |
 
 #### Update by filter
 
@@ -191,8 +190,8 @@ bulk_dml(
 - **More than 10,000 matching records:** the run returns an update job id
   (`buw_...`). Cirra AI keeps sending the records to Salesforce on its own.
   Call `bulk_dml(jobId="buw_...")` to see how far it got, until the result no
-  longer has `timedOut: true`. `abort=true` stops it; changes already made
-  stay.
+  longer has `timedOut: true`. `job_abort(kind="bulk_dml", jobId="buw_...")`
+  stops it; changes already made stay.
 - **Only for the same values on every record, and only for `update`.**
   Different values per record need `records` or a CSV upload. Delete and
   hardDelete still take `recordIds`.
@@ -200,6 +199,23 @@ bulk_dml(
   `whereClause`, `set` and `expectedCount` among the `bulk_dml` parameters.
   Check the tool's parameters before you choose; sf-data's
   `bulk-operations-guide.md` says what to do without them.
+
+### `job_abort` — cancel a running bulk job
+
+| Parameter | Required | Notes                                                                                                                                        |
+| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`    | yes      | The name of the tool that returned the `jobId`: `bulk_query` or `bulk_dml`. Job ids do not show the kind, so always pass it                  |
+| `jobId`   | yes      | The `jobId` the bulk tool returned: a Salesforce job id, or for `bulk_dml` also a CSV upload handle (`bih_...`) or an update job (`buw_...`) |
+
+```
+job_abort(kind="bulk_query", jobId="7508b00000ABCDEAA5")
+job_abort(kind="bulk_dml", jobId="7508b00000ABCDEAA4")
+```
+
+Abort only a job the user asked to stop. Aborting a query job discards its
+results and changes no records. Aborting an ingest job stops the records not
+yet processed; changes Salesforce already made stay. The user can abort a job
+they created, or any job with the Manage Data Integrations permission.
 
 ### `tooling_api_dml` — one Tooling API record
 
