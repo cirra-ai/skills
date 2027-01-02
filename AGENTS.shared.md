@@ -827,6 +827,11 @@ different automated reviewer (for example Copilot). When it does, the repo's
    decision stays open.
 3. GitHub merges the PR once the branch rules are met.
 
+In app, cloud-app and mcp-server, Claude approves the PRs that Cursor opens,
+because GitHub doesn't let Cursor approve its own. The check **Review Cursor PR**
+does it. When it fails, its log lists what to fix
+(`cursor-pr-review/README.md` in cirra-ai/processes).
+
 Dependabot's PRs, release branches and the repos without auto-merge are
 separate: nothing above merges them.
 
