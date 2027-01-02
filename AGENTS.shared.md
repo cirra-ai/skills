@@ -142,8 +142,8 @@ rules named here already require an explicit request:
 
 - writing to production, or to any database (see "Use CLIs; don't hand the
   user a script" and "Database");
-- merging a pull request, or marking it ready for review (see "Git Push /
-  Merge Rules");
+- merging a pull request (see "Git Push / Merge Rules"). Never mark a pull
+  request ready for review, even when asked;
 - destructive git operations (see "No Destructive Git Operations Without
   Explicit Request");
 - sending something to people: email, chat messages, social posts, or a
@@ -535,12 +535,11 @@ Includes everything in the pre-push checklist above, plus:
 
 - [ ] A PR is open for the change (see "Git Push / Merge Rules": open it as a
       draft, without asking, once the change is ready), and it is still
-      `draft: true` — auto-merge will ship unreviewed code to the base branch
-      if it isn't.
+      `draft: true`: a ready PR merges by itself.
 - [ ] Every finding the automated reviewer has posted so far is fixed,
       answered, or deferred with an issue. Do **not** request a review as part
-      of this checklist: a review is requested once, when the PR is marked
-      ready for review, and only if it has none yet. See "Automated PR Review".
+      of this checklist: it starts by itself when the PR is marked ready for
+      review. See "Automated PR Review".
 - [ ] If you fixed a defect, you searched for and fixed all other occurrences of
       the same pattern (see "Fix all instances, not just one").
 - [ ] If you deferred any reviewer-flagged issue, a follow-up issue exists and
@@ -552,8 +551,8 @@ Includes everything in the pre-push checklist above, plus:
 `main`). NEVER merge anything into a protected branch without explicit user
 approval.** Always work on feature branches; push to feature branches only.
 When a change is ready for CI and review, open a draft PR for it without
-asking (below). Marking a PR ready for review, and merging it, stay with the
-user.
+asking (below). Marking a PR ready for review stays with the user, and the PR
+then merges by itself (see "Automated PR Review").
 
 - **Open a draft PR, without asking, once the change is ready for CI and
   review.** Do it in the same turn as the push that makes it ready, and link
@@ -577,9 +576,11 @@ user.
   Opening the draft is where your part ends: do not mark it ready for review,
   do not request an automated review (see "Automated PR Review"), and never
   merge it.
-- **Always create PRs as draft.** There is auto-merge infrastructure — a
-  non-draft PR can be merged before the human author has reviewed it, silently
-  shipping unreviewed code. Use `draft: true` (`mcp__github__create_pull_request`)
+- **Never mark a PR ready for review, also when asked.** That is the user's
+  approval to merge, and GitHub can't tell your mark from theirs. Give them the
+  link instead.
+- **Always create PRs as draft.** A ready PR merges by itself, so one opened
+  ready can ship before the human author has reviewed it. Use `draft: true` (`mcp__github__create_pull_request`)
   or `--draft` (`gh`); send `"draft": true` over the REST API. There are no
   exceptions, even for "trivial" changes. If you ever discover you've opened a
   non-draft PR, convert it back to draft and notify the user.
@@ -810,35 +811,33 @@ mandates is where you catch this: after any `create_pull_request` or
 back empty. A pair of adjacent backticks with nothing between them is the
 signature.
 
-## ⛔ Automated PR Review — request once at ready for review; act on findings unprompted
+## ⛔ Automated PR Review — starts by itself at ready for review; act on findings unprompted
 
 **The reviewer is Bugbot** unless the consuming repo's `AGENTS.md` names a
 different automated reviewer (for example Copilot). When it does, the repo's
 `AGENTS.md` wins.
 
-### Requesting a review: once, when the PR is marked ready for review
+### What happens when the user marks a PR ready for review
 
-Request an automated review **only when both are true**:
+1. Cursor reviews it by itself and writes the exact fix for each finding. It
+   never pushes.
+2. Claude applies the fixes, pushes, and resolves each thread it settled: the
+   session that owns the PR, or else an hourly Claude task, which also resolves
+   conflicts and turns on GitHub's auto-merge. A thread that needs the user's
+   decision stays open.
+3. GitHub merges the PR once the branch rules are met.
 
-1. **The PR has been marked ready for review** — it is no longer a draft. You
-   may learn this from a PR event, from the user, or because you marked it
-   ready at the user's explicit request.
-2. **The PR has no previous review from that reviewer.** Check first with
-   `mcp__github__pull_request_read` (`method: "get_reviews"` and
-   `"get_comments"` — a reviewer can post either way). If one exists — the
-   reviewer ran on its own, or the PR went back to draft and was marked ready
-   again — do not request another. A `review-pr` comment newer than the PR's
-   last commit means a review was already requested (the user or a repo's
-   own workflow may have posted it): do not post another.
+Dependabot's PRs, release branches and the repos without auto-merge are
+separate: nothing above merges them.
 
-When both are true, request the review yourself, in every repo, **without
-asking first**. That is the user's standing request (see "Review requests in
-Claude Code" below for how Claude Code lets the call through).
+### Requesting a review: only after a push to a ready PR
 
-**Do not request a review** when you create a PR, when you push, after you fix
-findings, or while the PR is a draft. A second review happens only when the
-user asks for one. If the reviewer is configured to re-run on push, it does
-that on its own; you still handle its findings as described below.
+Request a review **without asking first** when you pushed to a PR that is ready
+for review, its checks passed and no thread is open: Cursor has to approve the
+latest commit. Skip it when a `review-pr` comment is newer than the last commit.
+
+**Do not request one** when a PR is marked ready, because that review starts by
+itself, or while it is a draft, unless the user asks.
 
 How to request:
 
@@ -874,8 +873,7 @@ user to say "address the bugbot issues." The bot comment is the trigger.**
    confident and small), ask the user (if ambiguous, architecturally
    significant, or user-visible), or skip with a written reason (duplicate /
    spam / already handled). Reply to the thread per "Responding to PR review
-   threads". Pushing the fixes does not call for a new review request (see
-   above).
+   threads". After a push to a ready PR, request a new review (see above).
 2. **Never end a turn on an open bot finding without acting on it.**
 
 **Never change user-visible functionality based solely on bot advice without
